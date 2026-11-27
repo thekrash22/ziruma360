@@ -254,7 +254,12 @@ class BuildingController extends Controller
             ];
         }
 
-        BuildingFloor::insert($floors);
+        // The floors are written through the model: the bulk insert skipped
+        // the model events, so the floors had no uuid, no complex and no
+        // trail (spec S106).
+        foreach ($floors as $floor) {
+            BuildingFloor::create($floor);
+        }
 
         return redirect()->route('buildings.show', $building->uuid)
             ->with('success', count($floors).' pisos creados exitosamente.');

@@ -33,6 +33,23 @@ class User extends Authenticatable
     }
 
     /**
+     * Remove the memberships of the user through the model before it goes.
+     *
+     * The cascade of the database would remove the memberships (and, with
+     * them, their role assignments) without firing the model events: the trail
+     * of those deletions would be lost silently. Deleting them through the
+     * model keeps the audit promise of the seven domains (spec S105).
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (self $user): void {
+            $user->memberships()->each(
+                fn (ResidentialComplexMembership $membership) => $membership->delete()
+            );
+        });
+    }
+
+    /**
      * Get all memberships for this user.
      */
     public function memberships(): HasMany

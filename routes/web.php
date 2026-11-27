@@ -62,11 +62,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/buildings', [BuildingController::class, 'index'])->name('buildings.index');
     Route::get('/buildings/create', [BuildingController::class, 'create'])->name('buildings.create');
     Route::post('/buildings', [BuildingController::class, 'store'])->name('buildings.store');
-    Route::get('/buildings/{uuid}', [BuildingController::class, 'show'])->name('buildings.show');
-    Route::get('/buildings/{uuid}/edit', [BuildingController::class, 'edit'])->name('buildings.edit');
-    Route::put('/buildings/{uuid}', [BuildingController::class, 'update'])->name('buildings.update');
-    Route::delete('/buildings/{uuid}', [BuildingController::class, 'destroy'])->name('buildings.destroy');
-    Route::post('/buildings/{uuid}/floors/generate', [BuildingController::class, 'generateFloors'])->name('buildings.floors.generate');
+    Route::get('/buildings/{building}', [BuildingController::class, 'show'])->name('buildings.show');
+    Route::get('/buildings/{building}/edit', [BuildingController::class, 'edit'])->name('buildings.edit');
+    Route::put('/buildings/{building}', [BuildingController::class, 'update'])->name('buildings.update');
+    Route::delete('/buildings/{building}', [BuildingController::class, 'destroy'])->name('buildings.destroy');
+    Route::post('/buildings/{building}/floors/generate', [BuildingController::class, 'generateFloors'])->name('buildings.floors.generate');
 
     /*
     | Complexes: la UI del tenant root (spec S94).

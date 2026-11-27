@@ -382,10 +382,19 @@ class PropertyUnitController extends Controller
                         return;
                     }
 
-                    $floor = BuildingFloor::find($value);
+                    $floor = BuildingFloor::query()->find($value);
 
                     if ($floor === null) {
                         $fail('El piso seleccionado no existe.');
+
+                        return;
+                    }
+
+                    // The isolation of the floors is explicit: the floor is
+                    // read straight from the table and its complex (the one
+                    // of its building) is compared with the active one.
+                    if ((int) $floor->resolveComplexId() !== (int) $complexId) {
+                        $fail('El piso seleccionado no pertenece al conjunto activo.');
 
                         return;
                     }
