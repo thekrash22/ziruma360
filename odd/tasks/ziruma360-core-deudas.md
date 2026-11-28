@@ -23,7 +23,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | --- | --- | --- | --- |
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
-| T27 | S109 | Inline (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
 | T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
@@ -78,3 +78,17 @@ Regla de trabajo: TDD con RED y GREEN observables (la medicion de RED es el nume
 - **RED observados:** (1) con el `AuditLog` original restaurado, `test_the_trail_is_written_without_the_lifecycle_of_the_audit_model` falla con `+ ['eloquent.creating: App\Models\AuditLog', 'eloquent.created: App\Models\AuditLog']`; (2) con el `UPDATE ... FROM` restaurado, `test_the_backfill_command_does_not_use_the_postgresql_update_from_syntax` falla.
 - **Evidencia:** focal `AuditCostTest` + `AuditBackfillCommandTest` + `AuditDomainCoverageTest` + `AuditLogSurfaceTest` + `AuditDebtIntegrityTest` + `AuditTrailPageTest`: **OK (89 tests, 406 assertions)**. Suite completa verificada por el padre: **745 tests / 2463 assertions, OK** (base previa 734). Pint: PASS (262 archivos). Ronda nativa del work unit: lineage `review-f7fc6aa4ce444c00` (base `09a0a7f`, `committedOnly: true`), **APROBADA** con autoridad quemada. Verificacion independiente: subagente `gentle-ai-verify`, task `mx0romsa-3-u3r8`.
 - **Nota de proceso:** el worker se trabo en un deadlock de PostgreSQL sobre `z360_test` (cuatro conexiones "idle in transaction" de `RefreshDatabase` bloqueando a las demas con locks de relacion). Se liberaron las conexiones colgadas y se le indico que no abra una segunda conexion a la base de pruebas dentro de un test.
+
+**L7.** T27 (S109), alcance y criterios de aceptacion. La superficie de lectura ofrece filtro por actor y exporta la traza filtrada a un archivo.
+
+Criterios de aceptacion:
+- **Filtro por actor:** la API y la web filtran por actor (`actor_user_id`) con la misma puerta (`complex.view_audit`) y el mismo aislamiento por conjunto que el listado. El actor se ofrece como filtro con la lista de actores que **de verdad** aparecen en la trail del conjunto activo (no una lista hardcodeada), como ya se hace con los tipos de entidad.
+- **Export:** la superficie de lectura exporta a **CSV** la trail filtrada (los mismos filtros del listado, incluido el actor). El export no es una superficie de escritura: no modifica ni borra trazas.
+- Mismo aislamiento: el export solo puede exportar la trail del conjunto activo; una trail de otro conjunto no se exporta ni se cuenta.
+- Misma puerta: sin `complex.view_audit` el export responde 403, nunca un archivo vacio.
+- **Tope:** el export esta acotado a **10.000 filas**. Si el conjunto filtrado supera el tope, la respuesta explica que hay que acotar los filtros (no se exporta un archivo truncado en silencio).
+- **Columnas:** las del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, actor por id y nombre, `before_data`, `after_data`), mas una fila de cabecera. El actor se expone por id y nombre, nunca por correo: la trail no publica datos de contacto (mismo criterio que `AuditLogResource`).
+- La web ofrece el export con los filtros de la pantalla aplicados; la API lo ofrece en `GET /api/v1/core/audit-logs/export` (CSV), con la misma paginacion de filtros del listado.
+- La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
+
+Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. La verificacion del filtro por actor tiene que comprobar que un actor de otro conjunto no se ofrece como filtro y que filtrar por un actor sin trazas devuelve una lista vacia (no un 403 ni un error).
