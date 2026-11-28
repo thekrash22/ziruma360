@@ -57,8 +57,13 @@ class BuildingRouteActionsTest extends CoreTestCase
             'building_type' => $building->building_type->value,
             'floor_count' => $building->floor_count,
             'apartments_per_floor_reference' => $building->apartments_per_floor_reference,
-            'has_elevators' => $building->has_elevators,
-            'elevator_count' => $building->elevator_count,
+            // The payload is coherent on purpose: the controller requires
+            // `elevator_count` when the building has elevators, and the
+            // factory leaves the count empty on a random share of the
+            // buildings. A payload built from the raw factory attributes
+            // would make this test fail or pass by chance.
+            'has_elevators' => false,
+            'elevator_count' => null,
             'status' => $building->status->value,
         ]);
 

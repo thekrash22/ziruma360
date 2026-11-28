@@ -64,6 +64,33 @@ class AuditDebtIntegrityTest extends CoreTestCase
     }
 
     /**
+     * S105: the promise does not depend on how the deletion was written. A
+     * mass delete goes straight to the database and would take the
+     * memberships (and their role assignments) without any model event, so
+     * their trails would be lost silently.
+     */
+    public function test_a_mass_deletion_of_users_leaves_the_trail_of_their_memberships(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$user, $membership] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $assignment = $membership->membershipRoles()->firstOrFail();
+
+        User::query()->whereKey($user->id)->delete();
+
+        $this->assertDatabaseMissing('residential_complex_memberships', ['id' => $membership->id]);
+        $this->assertDatabaseMissing('membership_roles', ['id' => $assignment->id]);
+
+        $membershipTrail = $this->trail(ResidentialComplexMembership::class, 'deleted');
+        $this->assertNotNull($membershipTrail, 'A mass deletion must leave the trail of the membership.');
+        $this->assertSame((string) $membership->id, $membershipTrail->entity_id);
+
+        $assignmentTrail = $this->trail(MembershipRole::class, 'deleted');
+        $this->assertNotNull($assignmentTrail, 'A mass deletion must leave the trail of the role assignment.');
+        $this->assertSame((string) $assignment->id, $assignmentTrail->entity_id);
+    }
+
+    /**
      * S106: a floor written outside the model has no complex and no trail.
      */
     public function test_the_generated_floors_leave_their_trail_with_the_complex_of_the_building(): void
