@@ -3,8 +3,8 @@
 namespace Tests\Feature\Core;
 
 use App\Enums\MembershipStatus;
-use App\Http\Controllers\Api\Core\MembershipController;
 use App\Enums\SystemRole;
+use App\Http\Controllers\Api\Core\MembershipController;
 use App\Models\Person;
 use App\Models\ResidentialComplex;
 use App\Models\ResidentialComplexMembership;
