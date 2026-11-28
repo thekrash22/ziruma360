@@ -309,6 +309,38 @@ class AuditExportSurfaceTest extends CoreTestCase
         $this->assertCount(10001, $rows);
     }
 
+    public function test_the_export_checks_the_limit_with_the_same_statement_that_reads_the_rows(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $this->fillTrailTo($complex, 3);
+
+        $queries = [];
+
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains($query->sql, 'audit_logs')) {
+                $queries[] = $query->sql;
+            }
+        });
+
+        $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        // One statement, not a count and a later read: a record written
+        // between two statements would make the file silently truncated,
+        // and the export never truncates in silence.
+        $this->assertCount(
+            1,
+            $queries,
+            'The export has to read the trail and check the limit with the same statement.'
+        );
+
+        $this->assertStringNotContainsString('count(*)', $queries[0]);
+    }
+
     // ------------------------------------------------------- read only
 
     public function test_the_export_is_a_read_surface(): void

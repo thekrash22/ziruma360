@@ -40,7 +40,7 @@ final class AuditTrail
      * The export is never truncated in silence: the actor is told that the
      * filters have to be narrowed.
      */
-    public const EXPORT_LIMIT_MESSAGE = 'El conjunto filtrado supera el tope de 10000 registros del export. Acota los filtros (rango de fechas, entidad o actor) para exportar menos filas.';
+    public const EXPORT_LIMIT_MESSAGE = 'El conjunto filtrado supera el tope de '.self::EXPORT_LIMIT.' registros del export. Acota los filtros (rango de fechas, entidad o actor) para exportar menos filas.';
 
     /**
      * The columns of the exported file (spec S109).
@@ -204,19 +204,21 @@ final class AuditTrail
         ?Carbon $to = null,
         ?int $actorUserId = null,
     ): string {
-        $total = self::query($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
-            ->count();
+        // The limit check and the fetch are the same statement: a count and
+        // a later fetch could see different sets, and a record written
+        // between them would make the file silently truncated. The export
+        // asks for one row more than the limit: if that row arrives, the
+        // answer is the refusal, never a truncated file.
+        $records = self::recent($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
+            ->with('actor')
+            ->limit(self::EXPORT_LIMIT + 1)
+            ->get();
 
         abort_if(
-            $total > self::EXPORT_LIMIT,
+            $records->count() > self::EXPORT_LIMIT,
             422,
             self::EXPORT_LIMIT_MESSAGE
         );
-
-        $records = self::recent($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
-            ->with('actor')
-            ->limit(self::EXPORT_LIMIT)
-            ->get();
 
         $handle = fopen('php://temp', 'r+');
 
