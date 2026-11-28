@@ -186,15 +186,19 @@ const clearFilters = () => {
 
 // The export downloads the filtered trail: it carries the filters the
 // screen is showing, so the file holds exactly what the screen lists.
+// The filters are the ones already applied (the ones of the page), not the
+// pending ones of the form: an edited input that was not applied yet
+// cannot make the file disagree with the table.
 const exportUrl = computed(() => {
   const params: Record<string, string> = {};
+  const filters = props.filters;
 
-  if (action.value) params.action = action.value;
-  if (entityType.value) params.entity_type = entityType.value;
-  if (entityId.value) params.entity_id = entityId.value;
-  if (actorUserId.value) params.actor_user_id = actorUserId.value;
-  if (from.value) params.from = toRequestValue(from.value);
-  if (to.value) params.to = toRequestValue(to.value);
+  if (filters.action) params.action = filters.action;
+  if (filters.entity_type) params.entity_type = filters.entity_type;
+  if (filters.entity_id) params.entity_id = filters.entity_id;
+  if (filters.actor_user_id) params.actor_user_id = String(filters.actor_user_id);
+  if (filters.from) params.from = filters.from;
+  if (filters.to) params.to = filters.to;
 
   const query = new URLSearchParams(params).toString();
 

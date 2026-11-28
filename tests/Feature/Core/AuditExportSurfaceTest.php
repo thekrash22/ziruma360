@@ -58,6 +58,7 @@ class AuditExportSurfaceTest extends CoreTestCase
         // The header and the row of the trail (the trail of the complex
         // itself is also part of the trail).
         $this->assertSame([
+            'id',
             'occurred_at',
             'action',
             'entity_type',
@@ -72,13 +73,13 @@ class AuditExportSurfaceTest extends CoreTestCase
         $person = $this->rowOf($rows, 'App\Models\Person');
 
         $this->assertNotNull($person);
-        $this->assertSame('updated', $person[1]);
-        $this->assertSame('42', $person[3]);
-        $this->assertSame('corr-1', $person[4]);
-        $this->assertSame((string) $admin->id, $person[5]);
-        $this->assertSame($admin->name, $person[6]);
-        $this->assertSame(['full_name' => 'Ana'], json_decode($person[7], true));
-        $this->assertSame(['full_name' => 'Ana Ruiz'], json_decode($person[8], true));
+        $this->assertSame('updated', $person[2]);
+        $this->assertSame('42', $person[4]);
+        $this->assertSame('corr-1', $person[5]);
+        $this->assertSame((string) $admin->id, $person[6]);
+        $this->assertSame($admin->name, $person[7]);
+        $this->assertSame(['full_name' => 'Ana'], json_decode($person[8], true));
+        $this->assertSame(['full_name' => 'Ana Ruiz'], json_decode($person[9], true));
     }
 
     public function test_the_export_only_holds_the_trail_of_the_active_complex(): void
@@ -309,6 +310,67 @@ class AuditExportSurfaceTest extends CoreTestCase
         $this->assertCount(10001, $rows);
     }
 
+    public function test_the_export_neutralizes_the_formulas_of_the_trail(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        // The name of an actor is a raw cell of the file: opened in a
+        // spreadsheet, a cell that starts with the sign of a formula would
+        // be executed.
+        $admin->update(['name' => "=cmd|'/c calc'!A1"]);
+
+        $this->makeAuditLog($complex, [
+            'action' => 'updated',
+            'entity_type' => 'App\\Models\\Person',
+            'actor_user_id' => $admin->id,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        $rows = $this->csvRows((string) $response->getContent());
+
+        $this->assertGreaterThan(1, count($rows));
+
+        foreach (array_slice($rows, 1) as $row) {
+            foreach ($row as $cell) {
+                $this->assertStringStartsNotWith(
+                    '=',
+                    $cell,
+                    'A cell of the file cannot start with the sign of a formula.'
+                );
+            }
+        }
+
+        $content = (string) $response->getContent();
+
+        $this->assertStringContainsString("'=cmd|'/c calc'!A1", $content);
+    }
+
+    public function test_the_export_carries_the_id_of_the_trail_record(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $record = $this->makeAuditLog($complex, ['action' => 'created']);
+
+        $response = $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        $rows = $this->csvRows((string) $response->getContent());
+
+        $this->assertSame('id', $rows[0][0] ?? null);
+
+        $ids = array_map(static fn (array $row): string => (string) ($row[0] ?? ''), array_slice($rows, 1));
+
+        $this->assertContains((string) $record->id, $ids);
+    }
+
     public function test_the_export_checks_the_limit_with_the_same_statement_that_reads_the_rows(): void
     {
         $complex = $this->makeComplex('Torres');
@@ -393,8 +455,15 @@ class AuditExportSurfaceTest extends CoreTestCase
      */
     protected function rowOf(array $rows, string $entityType): ?array
     {
-        foreach ($rows as $row) {
-            if (($row[2] ?? null) === $entityType) {
+        $header = $rows[0] ?? [];
+        $typeIndex = array_search('entity_type', $header, true);
+
+        if ($typeIndex === false) {
+            return null;
+        }
+
+        foreach (array_slice($rows, 1) as $row) {
+            if (($row[$typeIndex] ?? null) === $entityType) {
                 return $row;
             }
         }
@@ -424,14 +493,22 @@ class AuditExportSurfaceTest extends CoreTestCase
      */
     protected function csvEntityIdsOf(array $rows): array
     {
+        $header = $rows[0] ?? [];
+        $typeIndex = array_search('entity_type', $header, true);
+        $idIndex = array_search('entity_id', $header, true);
+
+        if ($typeIndex === false || $idIndex === false) {
+            return [];
+        }
+
         $ids = [];
 
-        foreach ($rows as $row) {
-            if (($row[2] ?? null) !== 'App\Models\Person') {
+        foreach (array_slice($rows, 1) as $row) {
+            if (($row[$typeIndex] ?? null) !== 'App\Models\Person') {
                 continue;
             }
 
-            $ids[] = $row[3];
+            $ids[] = $row[$idIndex];
         }
 
         return $ids;

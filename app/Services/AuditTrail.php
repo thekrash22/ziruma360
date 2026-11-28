@@ -51,6 +51,7 @@ final class AuditTrail
      * @var list<string>
      */
     public const EXPORT_COLUMNS = [
+        'id',
         'occurred_at',
         'action',
         'entity_type',
@@ -61,6 +62,15 @@ final class AuditTrail
         'before_data',
         'after_data',
     ];
+
+    /**
+     * The characters that make a spreadsheet read a cell as a formula.
+     *
+     * A value of the trail can be written by an actor (a name, a note) and
+     * the file leaves the system: a cell that starts with one of these
+     * characters would be executed by the spreadsheet that opens it.
+     */
+    private const FORMULA_PREFIXES = ['=', '+', '-', '@', "\t", "\r"];
 
     /**
      * The trail of a complex, narrowed by the filters.
@@ -225,7 +235,8 @@ final class AuditTrail
         fputcsv($handle, self::EXPORT_COLUMNS);
 
         foreach ($records as $record) {
-            fputcsv($handle, [
+            $row = [
+                (string) $record->id,
                 $record->occurred_at?->toIso8601String() ?? '',
                 $record->action,
                 $record->entity_type,
@@ -235,14 +246,39 @@ final class AuditTrail
                 $record->actor?->name ?? '',
                 self::encodeSnapshot($record->before_data),
                 self::encodeSnapshot($record->after_data),
-            ]);
-        }
+            ];
 
+            fputcsv($handle, array_map(self::cell(...), $row));
+        }
         rewind($handle);
         $csv = (string) stream_get_contents($handle);
         fclose($handle);
 
         return $csv;
+    }
+
+    /**
+     * A cell of the file, safe to open in a spreadsheet.
+     *
+     * A value of the trail can be written by an actor (a name, a note, a
+     * correlation id) and the file leaves the system: a cell that starts
+     * with the sign of a formula would be executed by the spreadsheet that
+     * opens it. The value is neutralized with a quote, which the
+     * spreadsheet reads as text.
+     */
+    private static function cell(?string $value): string
+    {
+        $value ??= '';
+
+        if ($value === '') {
+            return '';
+        }
+
+        if (in_array($value[0], self::FORMULA_PREFIXES, true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 
     /**

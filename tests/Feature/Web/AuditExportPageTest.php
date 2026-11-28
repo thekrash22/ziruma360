@@ -143,6 +143,7 @@ class AuditExportPageTest extends CoreTestCase
         $rows = $this->csvRows((string) $response->getContent());
 
         $this->assertSame([
+            'id',
             'occurred_at',
             'action',
             'entity_type',
@@ -244,6 +245,39 @@ class AuditExportPageTest extends CoreTestCase
         $this->assertStringContainsString('props.actors', $screen);
     }
 
+    public function test_the_export_link_carries_the_filters_that_are_applied(): void
+    {
+        // The file has to hold what the screen shows: the link is built
+        // with the filters of the page (the ones already applied), not with
+        // the pending ones of the form. An input that was edited but not
+        // applied cannot make the file disagree with the table.
+        $screen = file_get_contents(resource_path('js/Pages/Auditoria/Index.vue'));
+
+        $this->assertIsString($screen);
+
+        $export = $this->exportUrlOf($screen);
+
+        $this->assertStringContainsString('props.filters', $export);
+        $this->assertStringNotContainsString('action.value', $export);
+        $this->assertStringNotContainsString('actorUserId.value', $export);
+    }
+
+    /**
+     * The body of the computed that builds the export link.
+     */
+    private function exportUrlOf(string $screen): string
+    {
+        $start = strpos($screen, 'const exportUrl = computed(');
+
+        $this->assertNotFalse($start, 'The screen has to build the export link.');
+
+        $end = strpos($screen, '});', $start);
+
+        $this->assertNotFalse($end);
+
+        return substr($screen, (int) $start, (int) $end - (int) $start);
+    }
+
     // ------------------------------------------------------------ helpers
 
     /**
@@ -279,14 +313,22 @@ class AuditExportPageTest extends CoreTestCase
      */
     protected function entityIdsOf(array $rows): array
     {
+        $header = $rows[0] ?? [];
+        $typeIndex = array_search('entity_type', $header, true);
+        $idIndex = array_search('entity_id', $header, true);
+
+        if ($typeIndex === false || $idIndex === false) {
+            return [];
+        }
+
         $ids = [];
 
-        foreach ($rows as $row) {
-            if (($row[2] ?? null) !== 'App\Models\Person') {
+        foreach (array_slice($rows, 1) as $row) {
+            if (($row[$typeIndex] ?? null) !== 'App\Models\Person') {
                 continue;
             }
 
-            $ids[] = $row[3];
+            $ids[] = $row[$idIndex];
         }
 
         return $ids;
