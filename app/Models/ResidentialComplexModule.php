@@ -53,6 +53,10 @@ class ResidentialComplexModule extends Model
      */
     public function disable(): void
     {
+        if ($this->module_key->isCore()) {
+            throw new \LogicException('A core module is always enabled: it cannot be disabled.');
+        }
+
         $this->update(['enabled' => false]);
     }
 

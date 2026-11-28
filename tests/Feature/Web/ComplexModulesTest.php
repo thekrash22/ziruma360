@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\ResidentialComplexModule;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
+use LogicException;
 use Tests\Feature\Core\CoreTestCase;
 
 /**
@@ -172,6 +173,77 @@ class ComplexModulesTest extends CoreTestCase
             'module_key' => 'parking',
             'enabled' => true,
         ]);
+    }
+
+    public function test_a_boolean_state_is_accepted_as_it_is(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $complex->enableModule(ComplexModule::PARKING_MANAGEMENT);
+
+        // The boolean `false` of a JSON client is a state, not a missing
+        // value: it has to disable the module.
+        $this->actingAs($admin)
+            ->postJson("/complexes/{$complex->uuid}/modules/parking", ['enabled' => false])
+            ->assertRedirect("/complexes/{$complex->uuid}");
+
+        $this->assertDatabaseHas('residential_complex_modules', [
+            'residential_complex_id' => $complex->id,
+            'module_key' => 'parking',
+            'enabled' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/complexes/{$complex->uuid}/modules/parking", ['enabled' => true])
+            ->assertRedirect("/complexes/{$complex->uuid}");
+
+        $this->assertDatabaseHas('residential_complex_modules', [
+            'residential_complex_id' => $complex->id,
+            'module_key' => 'parking',
+            'enabled' => true,
+        ]);
+    }
+
+    public function test_an_enabled_module_keeps_its_configuration(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        // The observer seeds the optional modules without configuration: a
+        // module that is enabled has to have its default configuration.
+        $complex->enableModule(ComplexModule::PARKING_MANAGEMENT);
+
+        $row = ResidentialComplexModule::query()
+            ->where('residential_complex_id', $complex->id)
+            ->where('module_key', 'parking')
+            ->firstOrFail();
+
+        $row->update(['enabled' => false, 'settings' => null]);
+
+        $this->actingAs($admin)
+            ->post("/complexes/{$complex->uuid}/modules/parking", ['enabled' => 1])
+            ->assertRedirect("/complexes/{$complex->uuid}");
+
+        $row->refresh();
+
+        $this->assertTrue($row->enabled);
+        $this->assertSame(
+            ComplexModule::PARKING_MANAGEMENT->defaultSettings(),
+            $row->settings,
+            'An enabled module has to carry its default configuration.'
+        );
+    }
+
+    public function test_a_core_module_cannot_be_disabled_from_the_model(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        // The invariant is kept in the model, not only in the route: the
+        // stored state and the detail cannot diverge.
+        $this->expectException(LogicException::class);
+
+        $complex->disableModule(ComplexModule::CORE_STRUCTURE);
     }
 
     public function test_a_module_without_a_row_is_created_with_the_requested_state(): void
@@ -343,12 +415,31 @@ class ComplexModulesTest extends CoreTestCase
     public function test_the_detail_page_offers_the_action_that_toggles_a_module(): void
     {
         // The detail is a Vue component and the project has no runner of
-        // JavaScript tests: the wiring of the action is pinned here.
+        // JavaScript tests: the wiring of the action is pinned here. The pin
+        // has to catch a broken wiring, not only the presence of a name: it
+        // asserts the click, the state that travels and the conditions that
+        // decide who sees the button.
         $show = file_get_contents(resource_path('js/Pages/Complexes/Show.vue'));
 
         $this->assertIsString($show);
-        $this->assertStringContainsString('modules', $show);
-        $this->assertStringContainsString('complexes.modules.toggle', $show);
-        $this->assertStringContainsString('props.canManageModules', $show);
+
+        // The button calls the action of the module.
+        $this->assertStringContainsString('@click="toggleModule(module)"', $show);
+
+        // The action goes to the route of the module with the state that the
+        // module has (habilitado -> 0, deshabilitado -> 1).
+        $this->assertStringContainsString(
+            "route('complexes.modules.toggle', [props.complex.uuid, module.key])",
+            $show
+        );
+        $this->assertStringContainsString('{ enabled: module.enabled ? 0 : 1 }', $show);
+
+        // The button solo existe para un modulo opcional y solo si el actor
+        // puede gestionarlos.
+        $this->assertStringContainsString('v-if="module.core"', $show);
+        $this->assertStringContainsString('v-else-if="!props.canManageModules"', $show);
+
+        // El error de una accion rechazada se ve en la pagina.
+        $this->assertStringContainsString('page.props.errors', $show);
     }
 }

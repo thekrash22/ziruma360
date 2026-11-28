@@ -13,6 +13,7 @@ use App\Models\ResidentialComplexModule;
 use App\Models\Role;
 use App\Services\ComplexCatalog;
 use App\Services\ComplexContext;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -172,15 +173,22 @@ class ComplexController extends Controller
         $row = $model->modules()->where('module_key', $catalog->value)->first();
 
         // El estado pedido es explicito; si no viene, la accion alterna el
-        // estado actual. Un valor que no es un booleano se rechaza (422):
-        // coercionarlo a falso deshabilitaria el modulo por error y la
-        // accion responderia que todo fue bien.
+        // estado actual. Un valor que no es un booleano se rechaza (no se
+        // coerciona): un `enabled=tru` deshabilitaria el modulo por error y
+        // la accion responderia que todo fue bien.
         if ($request->has('enabled')) {
             $validated = $request->validate([
-                'enabled' => ['required', 'in:1,0,true,false,on,off'],
+                'enabled' => [
+                    'required',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (self::booleanState($value) === null) {
+                            $fail('El estado del modulo debe ser un booleano (1, 0, true, false, on, off).');
+                        }
+                    },
+                ],
             ]);
 
-            $enabled = filter_var($validated['enabled'], FILTER_VALIDATE_BOOLEAN);
+            $enabled = self::booleanState($validated['enabled']);
         } else {
             $enabled = ! ($row?->enabled ?? false);
         }
@@ -192,7 +200,16 @@ class ComplexController extends Controller
                 'settings' => $enabled ? $catalog->defaultSettings() : null,
             ]);
         } else {
-            $row->update(['enabled' => $enabled]);
+            // Un modulo que se habilita tiene su configuracion por defecto:
+            // la fila que sembro el observer nace sin configuracion, y un
+            // modulo habilitado sin configurar no es lo mismo que uno
+            // recien creado.
+            $row->update([
+                'enabled' => $enabled,
+                'settings' => $enabled
+                    ? array_merge($catalog->defaultSettings(), $row->settings ?? [])
+                    : $row->settings,
+            ]);
         }
 
         return redirect()
@@ -223,6 +240,39 @@ class ComplexController extends Controller
         return redirect()
             ->to($target)
             ->with('success', 'Conjunto activo actualizado.');
+    }
+
+    /**
+     * El estado de un modulo como booleano, o null si no lo es.
+     *
+     * Acepta el booleano de verdad (`true`/`false`), el `1`/`0` y las
+     * formas de texto que usan los formularios (`true`, `false`, `on`,
+     * `off`). Un valor que no es ninguno de esos es null: no se coerciona
+     * a falso, porque eso deshabilitaria el modulo por error.
+     */
+    private static function booleanState(mixed $value): ?bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value) && ($value === 0 || $value === 1)) {
+            return $value === 1;
+        }
+
+        if (is_string($value)) {
+            $normalized = strtolower(trim($value));
+
+            if (in_array($normalized, ['1', 'true', 'on'], true)) {
+                return true;
+            }
+
+            if (in_array($normalized, ['0', 'false', 'off'], true)) {
+                return false;
+            }
+        }
+
+        return null;
     }
 
     /**
