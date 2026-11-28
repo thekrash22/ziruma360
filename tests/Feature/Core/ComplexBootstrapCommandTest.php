@@ -12,6 +12,8 @@ use App\Models\ResidentialComplexMembership;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -29,6 +31,11 @@ use Tests\TestCase;
 class ComplexBootstrapCommandTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * El comando falla con un error de base cuando la bandera esta activa.
+     */
+    private static bool $failingBase = false;
 
     /*
     |--------------------------------------------------------------------------
@@ -197,11 +204,13 @@ class ComplexBootstrapCommandTest extends TestCase
             'name' => 'Nombre Original',
         ]);
 
-        // La contrasena solo es obligatoria si la cuenta no existe todavia.
+        // La contrasena solo es obligatoria si la cuenta no existe todavia,
+        // y la cuenta existente se promueve con la confirmacion explicita.
         $this->artisan('z360:create-complex', [
             '--name' => 'Conjunto Uno',
             '--code' => 'conjunto-uno',
             '--admin-email' => 'admin@ejemplo.test',
+            '--promote-existing' => true,
         ])
             ->assertExitCode(0);
 
@@ -216,6 +225,113 @@ class ComplexBootstrapCommandTest extends TestCase
         $this->assertNotNull($membership, 'La membresia no apunta a la cuenta existente.');
         $this->assertSame('Nombre Original', $user->fresh()->name);
         $this->assertTrue($user->fresh()->isPlatformAdmin());
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | La promocion de una cuenta que ya existe (spec S112)
+    |--------------------------------------------------------------------------
+    */
+
+    public function test_the_command_does_not_promote_an_existing_account_without_the_explicit_confirmation(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@ejemplo.test',
+            'name' => 'Nombre Original',
+        ]);
+
+        // Promover a plataforma una cuenta que solo se nombra por correo
+        // exige la confirmacion explicita del operador.
+        $exitCode = Artisan::call('z360:create-complex', [
+            '--name' => 'Conjunto Uno',
+            '--code' => 'conjunto-uno',
+            '--admin-email' => 'admin@ejemplo.test',
+        ]);
+
+        $output = Artisan::output();
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('admin@ejemplo.test', $output);
+        $this->assertStringContainsString('--promote-existing', $output);
+
+        // No se creo nada: ni conjunto, ni membresia, ni rol de plataforma.
+        $this->assertDatabaseMissing('residential_complexes', ['code' => 'conjunto-uno']);
+        $this->assertSame(0, ResidentialComplexMembership::count());
+        $this->assertSame(0, MembershipRole::count());
+        $this->assertFalse($user->fresh()->isPlatformAdmin());
+    }
+
+    public function test_the_command_promotes_an_existing_account_with_the_explicit_confirmation(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@ejemplo.test',
+            'name' => 'Nombre Original',
+        ]);
+
+        $this->artisan('z360:create-complex', [
+            '--name' => 'Conjunto Uno',
+            '--code' => 'conjunto-uno',
+            '--admin-email' => 'admin@ejemplo.test',
+            '--promote-existing' => true,
+        ])
+            ->assertExitCode(0);
+
+        $complex = ResidentialComplex::where('code', 'conjunto-uno')->firstOrFail();
+
+        $membership = ResidentialComplexMembership::where('residential_complex_id', $complex->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        $this->assertNotNull($membership, 'La membresia no apunta a la cuenta existente.');
+
+        $platformRole = Role::whereNull('residential_complex_id')
+            ->where('key', SystemRole::PLATFORM_ADMIN->value)
+            ->firstOrFail();
+
+        $this->assertNotNull(
+            MembershipRole::where('membership_id', $membership->id)->where('role_id', $platformRole->id)->first(),
+            'La membresia no tiene el rol de plataforma.'
+        );
+
+        $this->assertTrue($user->fresh()->isPlatformAdmin());
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Salida saneada ante un fallo de base (spec S111)
+    |--------------------------------------------------------------------------
+    */
+
+    public function test_the_command_does_not_dump_the_raw_detail_of_a_database_failure(): void
+    {
+        // Un fallo de la base dentro de la transaccion: el operador tiene que
+        // saber que el bootstrap fallo, no el detalle crudo de la excepcion
+        // (el mensaje de un fallo de base lleva SQL, tablas y columnas).
+        ResidentialComplex::creating(function (): void {
+            if (self::$failingBase) {
+                DB::select('select * from tabla_que_no_existe');
+            }
+        });
+
+        self::$failingBase = true;
+
+        try {
+            $this->artisan('z360:create-complex', [
+                '--name' => 'Conjunto Uno',
+                '--code' => 'conjunto-uno',
+                '--admin-email' => 'admin@ejemplo.test',
+                '--admin-password' => 'secreto-1234',
+            ])
+                ->doesntExpectOutputToContain('tabla_que_no_existe')
+                ->doesntExpectOutputToContain('select * from')
+                ->doesntExpectOutputToContain('SQLSTATE')
+                ->assertExitCode(1);
+        } finally {
+            self::$failingBase = false;
+        }
+
+        $this->assertDatabaseMissing('residential_complexes', ['code' => 'conjunto-uno']);
+        $this->assertDatabaseMissing('users', ['email' => 'admin@ejemplo.test']);
     }
 
     public function test_the_command_fails_without_a_password_for_a_new_account(): void
