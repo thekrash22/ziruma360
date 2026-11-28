@@ -25,7 +25,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
 | T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
 | T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
-| T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
+| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
 ## Log
@@ -138,3 +138,22 @@ Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre Postg
 - **Auditoria:** el cambio de estado de un modulo **no** se audita (decision L9, pendiente **D-10**). La prueba `test_the_change_of_state_of_a_module_is_not_audited` fija que `audit_logs` no crece.
 - **Correccion de la ronda nativa (CRITICAL, `R3-invalid-enabled-coercion`):** `filter_var($value, FILTER_VALIDATE_BOOLEAN)` convierte **cualquier** valor mal escrito en `false`, asi que un `enabled=tru` deshabilitaba el modulo y la accion respondia que todo fue bien. Ahora el estado se valida (`in:1,0,true,false,on,off`) y un valor invalido se rechaza con errores de validacion, conservando el estado del modulo. RED observado (con el codigo viejo: "Session is missing expected key [errors]").
 - **Evidencia:** focal del modulo **OK (17 tests, 149 assertions)**; suite completa verificada por el padre: **792 tests / 2788 assertions, OK** (base previa 776); Pint PASS (265 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-d7275e771145242b` (base `5623152`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0tt57x-9-evb4`.
+
+**L11.** T29 (S111, S112, S116), alcance y criterios de aceptacion. La unidad trabaja sobre `App\Console\Commands\ComplexBootstrapCommand` (`z360:create-complex`).
+
+Criterios de aceptacion de S111 (salida saneada):
+- Ante un fallo de base, el comando informa del fallo **sin volcar el detalle crudo de la excepcion** (el mensaje de una excepcion de base lleva SQL, tablas y columnas). El detalle tecnico va al registro de la aplicacion (`report($exception)`), no a la consola.
+- El codigo de salida sigue siendo 1 y no se crea nada a medias (la transaccion ya lo garantiza).
+- Los mensajes propios del comando (por ejemplo "el conjunto con el codigo X ya existe" o "falta --admin-password") se siguen mostrando: no son volcados de excepcion, son la explicacion del comando.
+
+Criterios de aceptacion de S112 (promocion explicita):
+- Cuando la cuenta del administrador **ya existe** (solo se nombra por correo), promoverla a administrador de plataforma exige una **confirmacion explicita del operador**: una opcion de la linea de comandos (`--promote-existing`).
+- Sin la opcion, el comando NO promueve la cuenta: informa con un mensaje claro de que la cuenta ya existe y de que su promocion a administrador de plataforma exige la confirmacion explicita, no crea membresia ni rol, y devuelve codigo de salida 1.
+- Con la opcion, el comando se comporta como hoy (crea el conjunto en borrador, la membresia activa y la asignacion vigente de `platform_admin` reutilizando la cuenta existente).
+- Crear una cuenta **nueva** (con `--admin-password`) no necesita la confirmacion: ese es el camino de bootstrap previsto.
+- La opcion queda documentada en la ayuda del comando (`--help`).
+
+Criterios de aceptacion de S116 (deuda vencida):
+- La spec del core **si** esta versionada: `git ls-files docs/` incluye `docs/Ziruma360_Core_Administracion_Conjunto.md`, y la version trackeada lleva el enmiendo de §6 (la nota de que la suite es PHPUnit puro, ejecutada con el runner de Pest, registrada en el Log del feature doc L31). La deuda se cierra como **vencida** con esa evidencia; no hay cambio de codigo, solo el registro en el documento.
+
+Regla de trabajo: TDD con RED y GREEN observables (la prueba comprueba la salida de la consola, no el estado interno), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
