@@ -13,8 +13,13 @@ use Illuminate\Validation\Rule;
  * Filters of the audit trail listing (specs S100 and S101).
  *
  * The filters are the ones the surface exposes: `action`, `entity_type`,
- * `entity_id`, `from`, `to` and the page size. An unknown action or an
- * inverted date range is a bad request (422), never a silent empty list.
+ * `entity_id`, `actor_user_id`, `from`, `to` and the page size. An unknown
+ * action or an inverted date range is a bad request (422), never a silent
+ * empty list.
+ *
+ * The actor is filtered by its id. The id is not checked against the trail
+ * of the complex: an actor without trail in the complex is a valid filter
+ * that returns an empty list, never a 403 and never an error.
  */
 class IndexAuditLogRequest extends FormRequest
 {
@@ -37,6 +42,7 @@ class IndexAuditLogRequest extends FormRequest
             'action' => ['nullable', Rule::in(AuditTrail::ACTIONS)],
             'entity_type' => ['nullable', 'string', 'max:255'],
             'entity_id' => ['nullable', 'string', 'max:255'],
+            'actor_user_id' => ['nullable', 'integer', 'min:1'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -101,6 +107,16 @@ class IndexAuditLogRequest extends FormRequest
         $value = $this->validated('entity_id');
 
         return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * The requested actor, if any.
+     */
+    public function actorUserId(): ?int
+    {
+        $value = $this->validated('actor_user_id');
+
+        return is_numeric($value) ? (int) $value : null;
     }
 
     /**

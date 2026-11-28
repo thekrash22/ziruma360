@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -26,12 +27,49 @@ final class AuditTrail
     public const ACTIONS = ['created', 'updated', 'deleted'];
 
     /**
+     * The maximum number of rows an export can hold (spec S109).
+     *
+     * The export is bounded: a bigger set of records is not written to a
+     * file, the answer explains that the filters have to be narrowed.
+     */
+    public const EXPORT_LIMIT = 10000;
+
+    /**
+     * The message of an export that exceeds the limit (spec S109).
+     *
+     * The export is never truncated in silence: the actor is told that the
+     * filters have to be narrowed.
+     */
+    public const EXPORT_LIMIT_MESSAGE = 'El conjunto filtrado supera el tope de 10000 registros del export. Acota los filtros (rango de fechas, entidad o actor) para exportar menos filas.';
+
+    /**
+     * The columns of the exported file (spec S109).
+     *
+     * They are the columns of the listing: the actor is exposed by id and
+     * name, never by email (the trail does not publish contact data).
+     *
+     * @var list<string>
+     */
+    public const EXPORT_COLUMNS = [
+        'occurred_at',
+        'action',
+        'entity_type',
+        'entity_id',
+        'correlation_id',
+        'actor_id',
+        'actor_name',
+        'before_data',
+        'after_data',
+    ];
+
+    /**
      * The trail of a complex, narrowed by the filters.
      *
      * @param  int|null  $complexId  the complex of the trail
      * @param  string|null  $action  `created`, `updated` or `deleted`
      * @param  string|null  $entityType  the class of the audited record
      * @param  string|null  $entityId  the id of the audited record
+     * @param  int|null  $actorUserId  the id of the actor of the record
      */
     public static function query(
         int $complexId,
@@ -40,6 +78,7 @@ final class AuditTrail
         ?string $entityId = null,
         ?Carbon $from = null,
         ?Carbon $to = null,
+        ?int $actorUserId = null,
     ): Builder {
         $query = AuditLog::query()->where('residential_complex_id', $complexId);
 
@@ -63,6 +102,10 @@ final class AuditTrail
             $query->where('occurred_at', '<=', $to);
         }
 
+        if ($actorUserId !== null) {
+            $query->where('actor_user_id', $actorUserId);
+        }
+
         return $query;
     }
 
@@ -79,8 +122,9 @@ final class AuditTrail
         ?string $entityId = null,
         ?Carbon $from = null,
         ?Carbon $to = null,
+        ?int $actorUserId = null,
     ): Builder {
-        return self::query($complexId, $action, $entityType, $entityId, $from, $to)
+        return self::query($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
             ->orderByDesc('occurred_at')
             ->orderByDesc('id');
     }
@@ -105,6 +149,114 @@ final class AuditTrail
                 'label' => self::entityLabel($type),
             ])
             ->all();
+    }
+
+    /**
+     * The actors the trail of a complex holds.
+     *
+     * The list feeds the filter of the screen: it offers the actors that
+     * really appear in the trail of the complex instead of a hardcoded list
+     * or every account of the system. An actor of another complex never
+     * appears here: the list is read from the trail of the complex.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    public static function actors(int $complexId): array
+    {
+        $ids = AuditLog::query()
+            ->where('residential_complex_id', $complexId)
+            ->whereNotNull('actor_user_id')
+            ->distinct()
+            ->orderBy('actor_user_id')
+            ->pluck('actor_user_id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $names = User::query()
+            ->whereIn('id', $ids->all())
+            ->pluck('name', 'id');
+
+        return $ids->map(fn (int|string $id): array => [
+            'value' => (string) $id,
+            'label' => $names[$id] ?? 'Actor #'.$id,
+        ])->all();
+    }
+
+    /**
+     * The trail of a complex as a CSV document (spec S109).
+     *
+     * The export applies the same filters as the listing, so the file holds
+     * exactly what the screen shows. The document has a header row and one
+     * row per record, with the columns of the listing.
+     *
+     * The export is bounded: a set of records bigger than the limit is not
+     * written to a file (the answer explains that the filters have to be
+     * narrowed), so a truncated file is never delivered in silence.
+     */
+    public static function export(
+        int $complexId,
+        ?string $action = null,
+        ?string $entityType = null,
+        ?string $entityId = null,
+        ?Carbon $from = null,
+        ?Carbon $to = null,
+        ?int $actorUserId = null,
+    ): string {
+        $total = self::query($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
+            ->count();
+
+        abort_if(
+            $total > self::EXPORT_LIMIT,
+            422,
+            self::EXPORT_LIMIT_MESSAGE
+        );
+
+        $records = self::recent($complexId, $action, $entityType, $entityId, $from, $to, $actorUserId)
+            ->with('actor')
+            ->limit(self::EXPORT_LIMIT)
+            ->get();
+
+        $handle = fopen('php://temp', 'r+');
+
+        fputcsv($handle, self::EXPORT_COLUMNS);
+
+        foreach ($records as $record) {
+            fputcsv($handle, [
+                $record->occurred_at?->toIso8601String() ?? '',
+                $record->action,
+                $record->entity_type,
+                $record->entity_id ?? '',
+                $record->correlation_id ?? '',
+                $record->actor_user_id === null ? '' : (string) $record->actor_user_id,
+                $record->actor?->name ?? '',
+                self::encodeSnapshot($record->before_data),
+                self::encodeSnapshot($record->after_data),
+            ]);
+        }
+
+        rewind($handle);
+        $csv = (string) stream_get_contents($handle);
+        fclose($handle);
+
+        return $csv;
+    }
+
+    /**
+     * A snapshot of the trail, as the text of a cell of the file.
+     *
+     * @param  array<string, mixed>|null  $snapshot
+     */
+    private static function encodeSnapshot(?array $snapshot): string
+    {
+        if ($snapshot === null) {
+            return '';
+        }
+
+        $encoded = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $encoded === false ? '' : $encoded;
     }
 
     /**

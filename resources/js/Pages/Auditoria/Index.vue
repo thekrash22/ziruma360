@@ -31,11 +31,13 @@ interface PageProps {
     action: string | null;
     entity_type: string | null;
     entity_id: string | null;
+    actor_user_id: number | null;
     from: string | null;
     to: string | null;
   };
   actions: Array<{ value: string; label: string }>;
   entityTypes: Array<{ value: string; label: string }>;
+  actors: Array<{ value: string; label: string }>;
 }
 
 const props = defineProps<PageProps>();
@@ -45,6 +47,7 @@ const selected = ref<AuditRow | null>(null);
 const action = ref(props.filters.action ?? '');
 const entityType = ref(props.filters.entity_type ?? '');
 const entityId = ref(props.filters.entity_id ?? '');
+const actorUserId = ref(props.filters.actor_user_id ? String(props.filters.actor_user_id) : '');
 
 // The filters of the trail accept a plain date or a full timestamp (the
 // request resolves a plain date as the whole day). The inputs are
@@ -163,6 +166,7 @@ const applyFilters = () => {
   if (action.value) params.action = action.value;
   if (entityType.value) params.entity_type = entityType.value;
   if (entityId.value) params.entity_id = entityId.value;
+  if (actorUserId.value) params.actor_user_id = actorUserId.value;
   if (from.value) params.from = toRequestValue(from.value);
   if (to.value) params.to = toRequestValue(to.value);
 
@@ -173,11 +177,29 @@ const clearFilters = () => {
   action.value = '';
   entityType.value = '';
   entityId.value = '';
+  actorUserId.value = '';
   from.value = '';
   to.value = '';
 
   router.get(route('auditoria.index'), {}, { preserveState: true });
 };
+
+// The export downloads the filtered trail: it carries the filters the
+// screen is showing, so the file holds exactly what the screen lists.
+const exportUrl = computed(() => {
+  const params: Record<string, string> = {};
+
+  if (action.value) params.action = action.value;
+  if (entityType.value) params.entity_type = entityType.value;
+  if (entityId.value) params.entity_id = entityId.value;
+  if (actorUserId.value) params.actor_user_id = actorUserId.value;
+  if (from.value) params.from = toRequestValue(from.value);
+  if (to.value) params.to = toRequestValue(to.value);
+
+  const query = new URLSearchParams(params).toString();
+
+  return query === '' ? route('auditoria.export') : `${route('auditoria.export')}?${query}`;
+});
 
 const detailRows = computed(() => {
   if (selected.value === null) {
@@ -246,6 +268,22 @@ const detailRows = computed(() => {
         </div>
 
         <div class="flex-1">
+          <label class="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400" for="filter-actor">
+            Actor
+          </label>
+          <select
+            id="filter-actor"
+            v-model="actorUserId"
+            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+          >
+            <option value="">Todos los actores</option>
+            <option v-for="item in props.actors" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
+        </div>
+
+        <div class="flex-1">
           <label class="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400" for="filter-entity-id">
             Id de la entidad
           </label>
@@ -282,7 +320,7 @@ const detailRows = computed(() => {
           />
         </div>
 
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <button
             type="button"
             class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600"
@@ -297,6 +335,13 @@ const detailRows = computed(() => {
           >
             Limpiar
           </button>
+          <a
+            :href="exportUrl"
+            download
+            class="inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2.5 text-sm font-medium text-brand-500 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-gray-800"
+          >
+            Exportar CSV
+          </a>
         </div>
       </div>
     </div>
@@ -338,6 +383,7 @@ const detailRows = computed(() => {
               </td>
               <td class="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">
                 {{ row.actor?.name ?? 'Sistema' }}
+                <span v-if="row.actor" class="ml-2 text-xs text-gray-500">#{{ row.actor.id }}</span>
               </td>
               <td class="whitespace-nowrap px-4 py-3">
                 <span :class="['rounded-full px-2.5 py-0.5 text-xs font-medium', actionClass(row.action)]">
