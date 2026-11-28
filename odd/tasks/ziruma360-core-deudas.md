@@ -22,7 +22,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | ID | Specs | Route | Commit |
 | --- | --- | --- | --- |
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
-| T26 | S107, S108 | Inline (rama `fix/audit-debt-cost`, encadenada sobre T25) | `pendiente` |
+| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `pendiente` |
 | T27 | S109 | Inline (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
 | T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
@@ -53,3 +53,18 @@ Evidencia final de T25: suite completa **731 tests / 2386 assertions, OK** (desp
 Tercera ronda nativa (la que el RDD pidio sobre el candidato ya commiteado): lineage `review-dcc092b557c1abe0`, **APROBADA con correccion**. Hallazgo **CRITICAL** `R3-user-delete-partial-state` (`app/Models/User.php:45-50`): "Deleting a user can leave a partially deleted membership set because the new callback deletes memberships individually without an atomic transaction." Es real: el callback borra las membresias una a una y un fallo en medio dejaba el conjunto a medias. Correccion: `User::delete()` envuelve el borrado en `DB::transaction`, asi que las membresias y la fila del usuario se borran juntas o no se borra ninguna. RED observado (sin la transaccion, la primera membresia queda borrada y la segunda falla); `test_a_failed_user_deletion_leaves_every_membership_in_place` lo fija. Plan de correccion de 71 lineas de diff (presupuesto 200) y validacion dirigida por el proveedor: APROBADA, autoridad quemada (`native-approved-acknowledgement-completed`).
 
 Entrega de T25: rama `fix/audit-debt-integrity` (base `stg` `a70636d`), commits `9875cb3` (contrato del programa), `6a4de9d` (implementacion), `dc7daf4` (evidencia), `0416392` (borrado masivo de usuarios) y `bb15289` (generacion atomica y cobertura multi conjunto). PR **#32** contra `stg`: https://github.com/thekrash22/ziruma360/pull/32. El merge es decision del usuario.
+
+**L5.** T26 (S107, S108), alcance y criterios de aceptacion. La traza se sigue escribiendo **sincrona**, dentro de la misma operacion que la cambio (sin cola): el trabajo es que cada traza cueste menos consultas.
+
+Criterios de aceptacion de S107:
+- Se **mide** el coste por traza antes y despues (numero de consultas de base de datos por escritura auditada), y la medicion queda en el Log.
+- Una escritura auditada de uno de los siete dominios ejecuta **como maximo 4 consultas** de base de datos (la propia escritura del modelo + la escritura de la traza; hoy paga tambien la resolucion repetida del actor y del request).
+- La traza sigue siendo completa: actor, `occurred_at`, `before_data`, `after_data`, conjunto del modelo auditado y redaccion de los valores sensibles (spec §1.6). La optimizacion no puede recortar campos de la traza.
+- La optimizacion no puede cambiar el comportamiento observable: las mismas pruebas de T22d y de T25 tienen que seguir pasando.
+
+Criterios de aceptacion de S108:
+- El comando `z360:audit-backfill` no usa SQL especifico de PostgreSQL: el `UPDATE ... SET ... FROM` se sustituye por una forma que funciona en cualquier motor.
+- El comando se ejecuta **sobre SQLite en memoria** en una prueba y devuelve el mismo resultado (filled, platform, orphans) que sobre PostgreSQL.
+- Los codigos de salida se conservan: 0 sin huerfanos reales, 1 si quedan.
+
+Regla de trabajo: TDD con RED y GREEN observables (la medicion de RED es el numero de consultas antes del arreglo, y la prueba de SQLite es RED mientras el comando use `UPDATE ... FROM`), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
