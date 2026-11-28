@@ -83,6 +83,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/complexes/{complex}/select', [ComplexController::class, 'select'])->name('complexes.select');
 
     /*
+    | Modules of the complex (spec S110).
+    |
+    | The detail enables and disables the optional modules of the catalog.
+    | The write is gated by the write gate of the complex
+    | (`complex.manage_settings`) and the complex is resolved like in the
+    | other complex routes: the actor has to belong to it or be a platform
+    | administrator, otherwise the answer is 404.
+    */
+    Route::post('/complexes/{complex}/modules/{module}', [ComplexController::class, 'toggleModule'])
+        ->name('complexes.modules.toggle');
+
+    /*
     | Units CRUD: dominio nuevo (property_units).
     |
     | El conjunto activo se resuelve en el servidor contra las membresias

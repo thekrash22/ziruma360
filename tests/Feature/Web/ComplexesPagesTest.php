@@ -167,10 +167,14 @@ class ComplexesPagesTest extends CoreTestCase
             ->where('complex.status', 'draft')
             ->where('complex.status_label', 'Borrador')
             ->where('complex.uuid', $complex->uuid)
-            // Modulos habilitados (los dos nucleos mas el de acceso).
-            ->has('modules', 3)
+            // Modulos: todo el catalogo con su estado (spec S110). Los
+            // dos nucleos mas el de acceso estan habilitados; los demas
+            // aparecen deshabilitados.
+            ->has('modules', 6)
             ->where('modules.0.key', 'core.structure')
             ->where('modules.0.label', 'Estructura física')
+            ->where('modules.0.enabled', true)
+            ->where('modules.0.core', true)
             // Roles del catalogo.
             ->has('roles', 8)
             ->where('roles.0.key', 'platform_admin')
