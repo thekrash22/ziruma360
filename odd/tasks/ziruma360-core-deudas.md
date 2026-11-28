@@ -24,7 +24,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
 | T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
-| T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
@@ -102,3 +102,18 @@ Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre Postg
 - **Hallazgo informativo que queda abierto:** `R2-service-http-abort` (WARNING): el servicio de dominio lanza el `abort(422)` de HTTP. Es correcto para las superficies HTTP de hoy, pero ensucia el contrato del servicio; queda como trabajo posterior (no se mezclo con la correccion).
 - **Evidencia:** focal del export **OK (25 tests, 57 assertions)**; suite completa verificada por el padre: **773 tests / 2586 assertions, OK** (base previa 745); Pint PASS (264 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-b78746e1875c917e` (base `b8ceb52`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0sk4oa-7-9ebe`.
 - **Nota de proceso:** un `git add -A` del padre commiteo los tests de T27 a medio escribir dentro de un commit documental; la rama `feat/audit-export` (local) se reescribio para que ese commit lleve solo su contenido documental.
+
+**L9.** T28 (S110), alcance y criterios de aceptacion. Decision del usuario: "Habilitar modulos y limpiar el menu": en el detalle del conjunto se habilitan y deshabilitan modulos, el detalle muestra todos los modulos con su estado, y el panel lateral no anuncia areas que no existen. **No se construyen pantallas nuevas.**
+
+Estado actual (leido): `ComplexController::modules()` devuelve solo los modulos **habilitados** (`->enabled()->get()`), la tarjeta del detalle se titula "Modulos habilitados", y `resources/js/Components/Sidebar.vue:84` tiene una seccion "Proximamente" con entradas sin ruta (Areas Comunes, Propietarios, Rentas Cortas). El catalogo es `App\Enums\ComplexModule` (6 modulos: `core.structure` y `core.people` son **nucleo**, los otros 4 son opcionales). La tabla `residential_complex_modules` tiene `residential_complex_id`, `module_key`, `enabled` y un unico `(residential_complex_id, module_key)`.
+
+Criterios de aceptacion:
+- El detalle del conjunto muestra **todos** los modulos del catalogo con su estado (habilitado / deshabilitado), no solo los habilitados. Los modulos **nucleo** se muestran como siempre habilitados y no se pueden desactivar.
+- El detalle permite **habilitar y deshabilitar** un modulo opcional: una accion por modulo con la misma puerta de escritura del conjunto (`complex.manage_settings`, la policy `updateSettings` de `ResidentialComplexPolicy`). Sin el permiso: 403. Sin conjunto activo o con un conjunto ajeno: 404.
+- Un `module_key` que no esta en el catalogo no se puede activar ni desactivar: la accion responde 404 (no se inventa un modulo).
+- Si el conjunto no tiene fila para ese modulo, la accion la crea con el estado pedido: el conjunto puede habilitar un modulo que todavia no tiene.
+- El estado del modulo se ve en el detalle despues de la accion (recarga de la pagina).
+- **Menu:** la seccion "Proximamente" del panel lateral desaparece: no anuncia areas que no existen. No se anade ninguna entrada nueva.
+- **Auditoria (decision del padre, pendiente de confirmacion):** el cambio de estado de un modulo **no** se audita. La lista de los siete dominios auditados es cerrada (decision L3 del programa) y `ResidentialComplexModule` no es uno de ellos; el cambio queda registrado en el propio estado del modulo. Se registra como **D-10** (decision pendiente del spec): si el spec quiere que el cambio de politica del conjunto quede auditado, hay que abrir la lista de dominios auditados.
+
+Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
