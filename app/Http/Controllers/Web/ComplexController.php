@@ -172,10 +172,18 @@ class ComplexController extends Controller
         $row = $model->modules()->where('module_key', $catalog->value)->first();
 
         // El estado pedido es explicito; si no viene, la accion alterna el
-        // estado actual.
-        $enabled = $request->has('enabled')
-            ? filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN)
-            : ! ($row?->enabled ?? false);
+        // estado actual. Un valor que no es un booleano se rechaza (422):
+        // coercionarlo a falso deshabilitaria el modulo por error y la
+        // accion responderia que todo fue bien.
+        if ($request->has('enabled')) {
+            $validated = $request->validate([
+                'enabled' => ['required', 'in:1,0,true,false,on,off'],
+            ]);
+
+            $enabled = filter_var($validated['enabled'], FILTER_VALIDATE_BOOLEAN);
+        } else {
+            $enabled = ! ($row?->enabled ?? false);
+        }
 
         if ($row === null) {
             $model->modules()->create([

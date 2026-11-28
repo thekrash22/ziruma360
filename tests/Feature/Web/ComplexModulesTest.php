@@ -153,6 +153,27 @@ class ComplexModulesTest extends CoreTestCase
         );
     }
 
+    public function test_a_malformed_state_is_rejected_and_the_module_keeps_its_state(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $complex->enableModule(ComplexModule::PARKING_MANAGEMENT);
+
+        // A state that is not a boolean is not coerced to false: the module
+        // would be disabled by a typo and the action would report success.
+        $response = $this->actingAs($admin)
+            ->post("/complexes/{$complex->uuid}/modules/parking", ['enabled' => 'tru']);
+
+        $response->assertSessionHasErrors('enabled');
+
+        $this->assertDatabaseHas('residential_complex_modules', [
+            'residential_complex_id' => $complex->id,
+            'module_key' => 'parking',
+            'enabled' => true,
+        ]);
+    }
+
     public function test_a_module_without_a_row_is_created_with_the_requested_state(): void
     {
         $complex = $this->makeComplex('Torres');
