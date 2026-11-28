@@ -24,7 +24,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
 | T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
-| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
@@ -129,3 +129,12 @@ Criterios de aceptacion:
 - **Auditoria (decision del padre, pendiente de confirmacion):** el cambio de estado de un modulo **no** se audita. La lista de los siete dominios auditados es cerrada (decision L3 del programa) y `ResidentialComplexModule` no es uno de ellos; el cambio queda registrado en el propio estado del modulo. Se registra como **D-10** (decision pendiente del spec): si el spec quiere que el cambio de politica del conjunto quede auditado, hay que abrir la lista de dominios auditados.
 
 Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
+
+**L10.** T28 (S110), implementacion y evidencia.
+
+- **Detalle con todo el catalogo:** el detalle de `/complexes/{complex}` publica **una sola** prop `modules` con **todo** el catalogo (los 6 modulos del enum `ComplexModule`) y su estado (`enabled`, `core`), en el orden del catalogo (nucleos primero). Los modulos de **nucleo** (`core.structure`, `core.people`) salen siempre como habilitados y no se pueden deshabilitar. El worker habia publicado dos props (`modules` con los habilitados y `moduleCatalog` con el catalogo) para no tocar un test previo que fijaba `has('modules', 3)`: ese test fijaba justamente la deuda que S110 corrige, asi que se unifico en una sola prop y el test previo se actualizo a `has('modules', 6)`.
+- **Accion:** `POST /complexes/{complex}/modules/{module}` (`complexes.modules.toggle`) habilita o deshabilita un modulo opcional. La puerta es `complex.manage_settings` (la policy `updateSettings`): sin permiso -> 403. El conjunto se resuelve como en las demas rutas de conjuntos (el actor tiene que pertenecer a el o ser admin de plataforma): un conjunto ajeno -> 404 sin filtrar su existencia. Un `module_key` fuera del catalogo -> 404 y no se crea fila. Un modulo de nucleo -> 422 y la fila sigue habilitada. Si el conjunto no tiene fila para ese modulo, la accion la crea con el estado pedido.
+- **Menu:** la seccion "Proximamente" del panel lateral desaparece completa (Areas Comunes, Propietarios, Rentas Cortas, Configuracion). No se anade ninguna entrada nueva; las reales (Dashboard, Edificios, Unidades, Personas, Conjuntos, Auditoria) siguen intactas.
+- **Auditoria:** el cambio de estado de un modulo **no** se audita (decision L9, pendiente **D-10**). La prueba `test_the_change_of_state_of_a_module_is_not_audited` fija que `audit_logs` no crece.
+- **Correccion de la ronda nativa (CRITICAL, `R3-invalid-enabled-coercion`):** `filter_var($value, FILTER_VALIDATE_BOOLEAN)` convierte **cualquier** valor mal escrito en `false`, asi que un `enabled=tru` deshabilitaba el modulo y la accion respondia que todo fue bien. Ahora el estado se valida (`in:1,0,true,false,on,off`) y un valor invalido se rechaza con errores de validacion, conservando el estado del modulo. RED observado (con el codigo viejo: "Session is missing expected key [errors]").
+- **Evidencia:** focal del modulo **OK (17 tests, 149 assertions)**; suite completa verificada por el padre: **792 tests / 2788 assertions, OK** (base previa 776); Pint PASS (265 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-d7275e771145242b` (base `5623152`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0tt57x-9-evb4`.
