@@ -10,7 +10,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
-| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `6a4de9d` | Ronda nativa APROBADA; verificacion independiente en curso |
+| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `bb15289` | Lista: ronda nativa APROBADA x2, verificacion independiente PASS, PR #32 abierto |
 | T26 | S107, S108 | Coste de la escritura de la auditoria (optimizacion sincrona) + backfill portable | `fix/audit-debt-cost` | - | Pendiente |
 | T27 | S109 | Exportacion de la traza + filtro por actor (API y web) | `feat/audit-export` | - | Pendiente |
 | T28 | S110 | Modulos habilitables en el detalle del conjunto + menu sin "Proximamente" | `feat/complex-modules` | - | Pendiente |

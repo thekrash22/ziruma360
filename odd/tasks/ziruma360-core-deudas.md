@@ -49,3 +49,5 @@ Segunda ronda nativa (tras las correcciones): lineage `review-1182de50eb478eae`,
 - `R3-user-delete-multi-complex-audit-gap` (falso positivo): la relacion `User::memberships()` no esta scopped, asi que el borrado alcanza las membresias de todos los conjuntos. Queda fijado con `test_a_user_with_memberships_in_two_complexes_leaves_a_trail_in_both`.
 
 Evidencia final de T25: suite completa **731 tests / 2386 assertions, OK** (despues de las correcciones, y 733 con los dos tests nuevos de los hallazgos); Pint PASS (260 archivos).
+
+Entrega de T25: rama `fix/audit-debt-integrity` (base `stg` `a70636d`), commits `9875cb3` (contrato del programa), `6a4de9d` (implementacion), `dc7daf4` (evidencia), `0416392` (borrado masivo de usuarios) y `bb15289` (generacion atomica y cobertura multi conjunto). PR **#32** contra `stg`: https://github.com/thekrash22/ziruma360/pull/32. El merge es decision del usuario.
