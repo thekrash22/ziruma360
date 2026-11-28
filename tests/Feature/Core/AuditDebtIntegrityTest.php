@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\ComplexContext;
+use RuntimeException;
 
 /**
  * Integrity of the trail on the paths that bypass the model (specs S105 and
@@ -24,6 +25,31 @@ use App\Services\ComplexContext;
  */
 class AuditDebtIntegrityTest extends CoreTestCase
 {
+    /**
+     * The membership whose deletion fails, when the test asks for it.
+     */
+    private static ?int $failingMembershipId = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The listener is inert unless a test asks for the failure, and it
+        // lets the test stop the deletion in the middle of the set.
+        ResidentialComplexMembership::deleting(function (ResidentialComplexMembership $membership): void {
+            if (self::$failingMembershipId !== null && $membership->id === self::$failingMembershipId) {
+                throw new RuntimeException('The membership cannot be removed.');
+            }
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        self::$failingMembershipId = null;
+
+        parent::tearDown();
+    }
+
     /**
      * The last trail of an entity type and action.
      */
@@ -121,6 +147,37 @@ class AuditDebtIntegrityTest extends CoreTestCase
         $complexes = $trails->map(fn (AuditLog $trail) => (int) $trail->residential_complex_id)->sort()->values()->all();
 
         $this->assertSame([$first->id, $second->id], $complexes);
+    }
+
+    /**
+     * S105: the deletion of a user is atomic. The memberships are removed
+     * one by one (so each one leaves its trail), and a failure in the middle
+     * of that set cannot leave the user with a part of its memberships gone
+     * and the rest not.
+     */
+    public function test_a_failed_user_deletion_leaves_every_membership_in_place(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $other = $this->makeComplex('Altos');
+
+        [$user, $first] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+        $second = ResidentialComplexMembership::factory()->create([
+            'user_id' => $user->id,
+            'residential_complex_id' => $other->id,
+        ]);
+
+        self::$failingMembershipId = $second->id;
+
+        try {
+            $user->delete();
+            $this->fail('The deletion of the user must fail when a membership cannot be removed.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('The membership cannot be removed.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('residential_complex_memberships', ['id' => $first->id]);
+        $this->assertDatabaseHas('residential_complex_memberships', ['id' => $second->id]);
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 
     /**

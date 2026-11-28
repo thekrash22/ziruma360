@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -48,6 +49,19 @@ class User extends Authenticatable
                 fn (ResidentialComplexMembership $membership) => $membership->delete()
             );
         });
+    }
+
+    /**
+     * Delete the user and its memberships atomically.
+     *
+     * The memberships are removed one by one (through the model, so each one
+     * leaves its trail) and the whole deletion runs inside a transaction: a
+     * failure in the middle of the set cannot leave the user with a part of
+     * its memberships gone and the rest not.
+     */
+    public function delete(): bool
+    {
+        return DB::transaction(fn (): bool => parent::delete());
     }
 
     /**
