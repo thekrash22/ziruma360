@@ -3,19 +3,21 @@
 Documento vivo (índice). La especificación y el log completo viven en `odd/tasks/ziruma360-core-deudas.md`.
 
 ## Estado
-- Programa abierto (T25-T30), derivado de las deudas de T22a, T22c, T22d y T23
-- Rama base: `stg` (`a70636d`)
+- **Programa cerrado (T25-T30)**: las 13 deudas accionables y la deuda vencida de `/docs` quedaron resueltas. Los seis PRs estan abiertos contra `stg` (#32 a #37) y esperan el merge del usuario.
+- Rama base del programa: `stg` (`a70636d`)
 - Specs: S105-S116
+- Suite completa al cierre: **809 tests / 2860 assertions, OK**; Pint PASS (267 archivos)
+- Decisiones pendientes que quedan anotadas: **D-10** (si el cambio de estado de un modulo debe auditarse) y **D-11** (si el CSV descargable debe reducir los snapshots para no publicar datos personales en claro)
 
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
-| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `bb15289` | Lista: ronda nativa APROBADA x2, verificacion independiente PASS, PR #32 abierto |
-| T26 | S107, S108 | Coste de la escritura de la auditoria (optimizacion sincrona) + backfill portable | `fix/audit-debt-cost` | `246c1c2` | Ronda nativa APROBADA; revision adversarial independiente en curso; PR #33 abierto |
-| T27 | S109 | Exportacion de la traza + filtro por actor (API y web) | `feat/audit-export` | - | Worker en curso |
-| T28 | S110 | Modulos habilitables en el detalle del conjunto + menu sin "Proximamente" | `feat/complex-modules` | - | Pendiente |
-| T29 | S111, S112, S116 | Salida saneada del comando + promocion explicita + cierre de la deuda de `/docs` | `fix/bootstrap-command` | - | Pendiente |
-| T30 | S113, S114, S115 | Invitacion concurrente 422 + rol desactivado no asignable + duplicado por SQLSTATE | `fix/membership-roles-debts` | - | Pendiente |
+| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `09a0a7f` | Lista: 3 rondas nativas (una con correccion), verificacion independiente PASS, PR #32 |
+| T26 | S107, S108 | Coste de la escritura de la auditoria (optimizacion sincrona) + backfill portable | `fix/audit-debt-cost` | `b8ceb52` | Lista: ronda nativa APROBADA, revision adversarial APROBADA, PR #33 |
+| T27 | S109 | Exportacion de la traza + filtro por actor (API y web) | `feat/audit-export` | `5623152` | Lista: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #34 |
+| T28 | S110 | Modulos habilitables en el detalle del conjunto + menu sin "Proximamente" | `feat/complex-modules` | `76bcf82` | Lista: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #35 |
+| T29 | S111, S112, S116 | Salida saneada del comando + promocion explicita + cierre de la deuda de `/docs` | `fix/bootstrap-command` | `14428c5` | Lista: ronda nativa APROBADA, PR #36 |
+| T30 | S113, S114, S115 | Invitacion concurrente 422 + rol desactivado no asignable + duplicado por SQLSTATE | `fix/membership-roles-debts` | `a171651` | Lista: ronda nativa APROBADA con correccion, PR #37 |
 
 ## Decisiones del usuario
 - Alcance: deudas de T22d, T23, T22a y T22c (accionables); fuera las diferidas por el spec y las heredadas de T9-T16
