@@ -26,7 +26,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
 | T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
 | T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
-| T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
+| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
 ## Log
 
@@ -157,3 +157,24 @@ Criterios de aceptacion de S116 (deuda vencida):
 - La spec del core **si** esta versionada: `git ls-files docs/` incluye `docs/Ziruma360_Core_Administracion_Conjunto.md`, y la version trackeada lleva el enmiendo de §6 (la nota de que la suite es PHPUnit puro, ejecutada con el runner de Pest, registrada en el Log del feature doc L31). La deuda se cierra como **vencida** con esa evidencia; no hay cambio de codigo, solo el registro en el documento.
 
 Regla de trabajo: TDD con RED y GREEN observables (la prueba comprueba la salida de la consola, no el estado interno), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
+
+**L12.** T30 (S113, S114, S115), alcance y criterios de aceptacion. La unidad trabaja sobre la superficie de membresias: `App\Http\Controllers\Api\Core\MembershipController` (alta/invitacion y `isDuplicatedMembership`) y `App\Http\Requests\Core\UpdateMembershipRolesRequest` (asignacion y reposicion de roles).
+
+Estado actual (leido): `MembershipController::store()` envuelve el alta en `DB::transaction` y captura el `QueryException`; `isDuplicatedMembership()` exige SQLSTATE `23505`/`23000` **y** ademas que el mensaje nombre la tabla `residential_complex_memberships`; si el SQLSTATE no es ese, la excepcion se vuelve a lanzar (500). `UpdateMembershipRolesRequest` valida que el rol exista, que sea del conjunto (o de catalogo) y la vigencia, pero **no** que el rol siga activo.
+
+Criterios de aceptacion de S113 (invitacion concurrente: 422, no 500):
+- Dos invitaciones concurrentes de la misma persona al mismo conjunto dejan **422** con el mensaje de membresia duplicada, no un 500.
+- La traduccion cubre tambien los fallos de concurrencia que no son una violacion de unicidad (por ejemplo un bloqueo mutuo o un fallo de serializacion de PostgreSQL): si la peticion es la segunda de las dos y el par ya existe, la respuesta es 422.
+- El resto de los errores de base **no** se disimulan: un fallo que no es de duplicado sigue siendo un error (no un 422 de duplicado).
+
+Criterios de aceptacion de S114 (rol desactivado no asignable):
+- Asignar un rol **desactivado** (`is_active = false`) a una membresia se rechaza con 422 y un mensaje claro ("El rol indicado está desactivado."), y el conjunto de roles de la membresia **queda como estaba** (el rechazo no deja la membresia a medias).
+- Reponer el conjunto de roles de una membresia con un rol desactivado se rechaza igual.
+- Un rol desactivado de otro conjunto tampoco se asigna (sigue siendo 404/422 segun corresponda, sin cambiar el estado).
+- Un rol **activo** se asigna como hasta ahora.
+
+Criterios de aceptacion de S115 (duplicado por SQLSTATE):
+- La deteccion del duplicado se apoya en el **SQLSTATE**, no en el nombre de la tabla: una violacion de unicidad que **no** sea la del par (complex, cuenta) no se traduce a "membresia duplicada".
+- La prueba tiene que demostrar que una violacion de unicidad sobre otra restriccion (por ejemplo la clave primaria, o una unicidad futura de la misma tabla) no se reporta como membresia duplicada.
+
+Regla de trabajo: TDD con RED y GREEN observables (codigo de estado y mensaje, y el estado del conjunto de roles de la membresia), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. Para la prueba de concurrencia: dos conexiones reales a PostgreSQL (el repositorio ya tiene pruebas de concurrencia con dos conexiones, por ejemplo `tests/Feature/PropertyUnitOwnershipConcurrencyTest.php` y `tests/Feature/UnitLeaseOccupancyConcurrencyTest.php`; copiá su estilo). No abras una segunda conexion a `z360_test` dentro de un test que ya esta dentro de la transaccion de `RefreshDatabase` (provoca un deadlock): usá una base aparte para esas pruebas.
