@@ -197,6 +197,109 @@ class AuditCostTest extends CoreTestCase
     |--------------------------------------------------------------------------
     */
 
+    public function test_the_written_json_matches_the_json_of_the_model_cast(): void
+    {
+        [$complex] = $this->complexWithAdmin();
+
+        $snapshot = [
+            'array' => [1, 2, ['nested' => true]],
+            'empty_array' => [],
+            'bool_true' => true,
+            'bool_false' => false,
+            'null' => null,
+            'float' => 1.5,
+            'int' => 42,
+            'string' => 'acentuación "comillas" \\ barra / barra',
+            'unicode' => 'ñandú 日本語 😀',
+            'empty_string' => '',
+            'zero' => 0,
+        ];
+
+        // The model path: the `array` cast of the model writes the column.
+        $modelPath = AuditLog::create([
+            'residential_complex_id' => $complex->id,
+            'action' => 'created',
+            'entity_type' => Person::class,
+            'entity_id' => '1',
+            'after_data' => $snapshot,
+            'occurred_at' => now(),
+        ]);
+
+        // The direct path: the trail writes the column without the model.
+        $directPath = AuditLog::logCreated(Person::class, 1, $snapshot, null, $complex->id);
+
+        $modelColumn = (string) DB::table('audit_logs')->where('id', $modelPath->id)->value('after_data');
+        $directColumn = (string) DB::table('audit_logs')->where('id', $directPath->id)->value('after_data');
+
+        // The column is `jsonb`: it normalizes the text it stores (it
+        // reorders the keys and unescapes the unicode), so the comparison
+        // is between the decoded values, not between the raw texts.
+        $this->assertEquals(
+            json_decode($modelColumn, true),
+            json_decode($directColumn, true),
+            'The trail has to write the same JSON that the cast of the model writes.'
+        );
+
+        $this->assertEquals(
+            $snapshot,
+            json_decode($directColumn, true),
+            'The trail has to write the snapshot of the record as it is.'
+        );
+    }
+
+    public function test_the_model_returned_by_the_trail_is_complete_without_a_round_trip(): void
+    {
+        [$complex] = $this->complexWithAdmin();
+
+        $queries = $this->countQueries(function () use ($complex): void {
+            PropertyUnit::factory()->create(['residential_complex_id' => $complex->id]);
+        });
+
+        $log = AuditLog::query()
+            ->where('entity_type', PropertyUnit::class)
+            ->orderByDesc('id')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertTrue($log->exists);
+        $this->assertNotNull($log->occurred_at);
+        $this->assertSame($complex->id, (int) $log->residential_complex_id);
+        $this->assertNull($log->before_data, 'A creation has no previous value.');
+        $this->assertIsArray($log->after_data);
+        $this->assertLessThanOrEqual(self::MAXIMUM_QUERIES, $queries);
+    }
+
+    public function test_the_trail_has_no_observer_registered(): void
+    {
+        // The trail is written with a direct insert: an observer of the
+        // audit model would stop firing without a warning. The check is
+        // structural: no file of the application registers an observer of
+        // the audit model.
+        $observers = [];
+
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS)
+        );
+
+        foreach ($files as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+
+            $contents = (string) file_get_contents($file->getPathname());
+
+            if (str_contains($contents, 'AuditLog::observe(') || str_contains($contents, 'observe(AuditLog::class)')) {
+                $observers[] = $file->getPathname();
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $observers,
+            'The audit model cannot have observers: the trail does not go through the model.'
+        );
+    }
+
     public function test_the_trail_is_written_without_the_lifecycle_of_the_audit_model(): void
     {
         [$complex] = $this->complexWithAdmin();
