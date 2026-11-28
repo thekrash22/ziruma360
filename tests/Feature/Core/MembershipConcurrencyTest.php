@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core;
 
 use App\Enums\MembershipStatus;
+use App\Http\Controllers\Api\Core\MembershipController;
 use App\Enums\SystemRole;
 use App\Models\Person;
 use App\Models\ResidentialComplex;
@@ -40,6 +41,15 @@ use Throwable;
 class MembershipConcurrencyTest extends TestCase
 {
     private const DATABASE = 'z360_concurrency_test';
+
+    /**
+     * The database of this run.
+     *
+     * The name carries the process id: the test drops the database when it
+     * finishes, and it must never drop a database that belongs to another
+     * run (nor one that somebody else had on the server).
+     */
+    private static string $database = '';
 
     private const INVITEE_EMAIL = 'invitado@example.com';
 
@@ -89,7 +99,12 @@ class MembershipConcurrencyTest extends TestCase
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
             );
 
-            $pdo->exec(sprintf('DROP DATABASE IF EXISTS "%s" WITH (FORCE)', self::DATABASE));
+            // Only the database of this run is dropped: the name carries the
+            // process id, so a database of another run (or one that somebody
+            // else had) is never touched.
+            if (self::$database !== '' && self::$database !== self::DATABASE) {
+                $pdo->exec(sprintf('DROP DATABASE IF EXISTS "%s" WITH (FORCE)', self::$database));
+            }
         } catch (Throwable) {
             // The database stays: it is an artifact of the tests.
         }
@@ -243,6 +258,39 @@ class MembershipConcurrencyTest extends TestCase
             ->count());
     }
 
+    /**
+     * The constraint that rejected the insert is compared with normalized
+     * names.
+     *
+     * MySQL names the key of the error with the table in front and the
+     * schema can return the index without it: a plain comparison would never
+     * match and the duplicated invitation would answer 500 instead of 422.
+     */
+    public function test_the_constraint_of_the_pair_is_recognized_with_and_without_the_table_in_front(): void
+    {
+        $controller = new class extends MembershipController
+        {
+            public function matches(?string $violated, ?string $expected): bool
+            {
+                return $this->isThePairConstraint($violated, $expected);
+            }
+        };
+
+        $qualified = 'residential_complex_memberships_residential_complex_id_user_id_unique';
+        $unqualified = 'residential_complex_id_user_id_unique';
+
+        $this->assertTrue($controller->matches($qualified, $qualified));
+        $this->assertTrue($controller->matches($unqualified, $qualified));
+        $this->assertTrue($controller->matches($qualified, $unqualified));
+
+        // Another constraint of the same table is not the pair.
+        $this->assertFalse($controller->matches('residential_complex_memberships_pkey', $qualified));
+
+        // Without the two names there is nothing to compare.
+        $this->assertFalse($controller->matches(null, $qualified));
+        $this->assertFalse($controller->matches($qualified, null));
+    }
+
     // ------------------------------------------------------------- helpers
 
     /**
@@ -252,10 +300,15 @@ class MembershipConcurrencyTest extends TestCase
     {
         $config = config('database.connections.pgsql');
 
+        // The database of this run carries the process id: the test drops it
+        // when it finishes, and it must never drop the database of another
+        // run (the name is fixed, so it could be one that already existed).
+        self::$database = self::DATABASE.'_'.getmypid();
+
         $this->ensureDatabaseExists();
 
         config([
-            'database.connections.concurrency' => array_merge($config, ['database' => self::DATABASE]),
+            'database.connections.concurrency' => array_merge($config, ['database' => self::$database]),
             'database.default' => 'concurrency',
         ]);
 
@@ -281,11 +334,11 @@ class MembershipConcurrencyTest extends TestCase
         );
 
         $statement = $pdo->prepare('SELECT 1 FROM pg_database WHERE datname = :database');
-        $statement->execute(['database' => self::DATABASE]);
+        $statement->execute(['database' => self::$database]);
 
         if ($statement->fetchColumn() === false) {
             try {
-                $pdo->exec(sprintf('CREATE DATABASE "%s"', self::DATABASE));
+                $pdo->exec(sprintf('CREATE DATABASE "%s"', self::$database));
             } catch (PDOException $exception) {
                 // Another process may have created it at the same time: the
                 // database that already exists is not a failure.

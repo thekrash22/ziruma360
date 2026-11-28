@@ -195,7 +195,39 @@ class MembershipController extends CoreController
             return false;
         }
 
-        return $violated === $this->pairConstraintName();
+        return $this->isThePairConstraint($violated, $this->pairConstraintName());
+    }
+
+    /**
+     * The constraint that rejected the insert is the one of the pair.
+     *
+     * The names are compared normalized: MySQL names the key of the error
+     * with the table in front (`tabla_indice`) and the schema can return the
+     * index without it, so a plain comparison would never match and the
+     * invitation would answer 500 instead of 422.
+     */
+    protected function isThePairConstraint(?string $violated, ?string $expected): bool
+    {
+        if ($violated === null || $expected === null) {
+            return false;
+        }
+
+        return $this->normalizeConstraintName($violated) === $this->normalizeConstraintName($expected);
+    }
+
+    /**
+     * A constraint name without the table in front and in lower case.
+     */
+    protected function normalizeConstraintName(string $name): string
+    {
+        $normalized = strtolower(trim($name));
+        $prefix = 'residential_complex_memberships_';
+
+        if (str_starts_with($normalized, $prefix)) {
+            $normalized = substr($normalized, strlen($prefix));
+        }
+
+        return $normalized;
     }
 
     /**
