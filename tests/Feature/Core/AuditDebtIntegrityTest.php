@@ -91,6 +91,39 @@ class AuditDebtIntegrityTest extends CoreTestCase
     }
 
     /**
+     * S105: the trail of a membership does not depend on the complex the
+     * deletion comes from. A user can belong to more than one complex, and
+     * every one of those memberships leaves its own trail.
+     */
+    public function test_a_user_with_memberships_in_two_complexes_leaves_a_trail_in_both(): void
+    {
+        $first = $this->makeComplex('Torres');
+        $second = $this->makeComplex('Altos');
+
+        [$user, $firstMembership] = $this->makeMember($first, SystemRole::COMPLEX_ADMIN);
+        $secondMembership = ResidentialComplexMembership::factory()->create([
+            'user_id' => $user->id,
+            'residential_complex_id' => $second->id,
+        ]);
+
+        $user->delete();
+
+        $this->assertDatabaseMissing('residential_complex_memberships', ['id' => $firstMembership->id]);
+        $this->assertDatabaseMissing('residential_complex_memberships', ['id' => $secondMembership->id]);
+
+        $trails = AuditLog::query()
+            ->where('entity_type', ResidentialComplexMembership::class)
+            ->where('action', 'deleted')
+            ->get();
+
+        $this->assertCount(2, $trails, 'Every membership of the user must leave its trail.');
+
+        $complexes = $trails->map(fn (AuditLog $trail) => (int) $trail->residential_complex_id)->sort()->values()->all();
+
+        $this->assertSame([$first->id, $second->id], $complexes);
+    }
+
+    /**
      * S106: a floor written outside the model has no complex and no trail.
      */
     public function test_the_generated_floors_leave_their_trail_with_the_complex_of_the_building(): void
@@ -133,6 +166,43 @@ class AuditDebtIntegrityTest extends CoreTestCase
         foreach ($trails as $trail) {
             $this->assertSame($complex->id, (int) $trail->residential_complex_id);
         }
+    }
+
+    /**
+     * S106: the generation of floors is atomic. The bulk insert it replaced
+     * was a single statement; writing the floors one by one would leave the
+     * floors written before the failure committed, so a failed generation
+     * would report a failure and leave a half-built building.
+     */
+    public function test_a_failed_floor_generation_leaves_no_floor_behind(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $building = Building::factory()->for($complex)->create([
+            'name' => 'Torre A',
+            'code' => 'A',
+        ]);
+
+        // The floor number is unique per building: the second floor of the
+        // range already exists, so the generation fails on it.
+        BuildingFloor::factory()->for($building)->create(['floor_number' => 2]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->post("/buildings/{$building->uuid}/floors/generate", [
+                'start_floor' => 1,
+                'end_floor' => 3,
+            ]);
+
+        // The failure is reported to the actor, not as a broken request.
+        $response->assertRedirect("/buildings/{$building->uuid}");
+        $response->assertSessionHasErrors('floors');
+
+        $this->assertSame(
+            1,
+            BuildingFloor::query()->where('building_id', $building->id)->count(),
+            'A failed generation must not leave the floors written before the failure.'
+        );
     }
 
     /**
