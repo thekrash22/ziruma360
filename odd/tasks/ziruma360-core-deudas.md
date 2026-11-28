@@ -23,7 +23,7 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | --- | --- | --- | --- |
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
-| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
 | T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
@@ -92,3 +92,13 @@ Criterios de aceptacion:
 - La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
 
 Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. La verificacion del filtro por actor tiene que comprobar que un actor de otro conjunto no se ofrece como filtro y que filtrar por un actor sin trazas devuelve una lista vacia (no un 403 ni un error).
+
+**L8.** T27 (S109), implementacion y evidencia. La superficie de lectura ofrece filtro por actor y exporta la trail filtrada a un archivo.
+
+- **Filtro por actor:** `AuditTrail::query()` y `recent()` aceptan `?int $actorUserId` y filtran por `actor_user_id` **encima** del filtro explicito por `residential_complex_id` (sin global scope). La lista de actores (`AuditTrail::actors()`) sale de la trail del **conjunto activo** (ids distintos de esa trail + el nombre del usuario), nunca de una lista hardcodeada ni de todos los usuarios del sistema. Un actor sin trazas o con un id inexistente devuelve una lista vacia (no 403 ni error): el filtro no se valida contra la trail.
+- **Export:** `AuditTrail::export()` arma el CSV (cabecera + filas) con las columnas del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, `actor_id`, `actor_name`, `before_data`, `after_data`). El actor se expone por id y nombre, **nunca por correo** (mismo criterio que `AuditLogResource`). Rutas: `GET /api/v1/core/audit-logs/export` (declarada antes de `{auditLog}`) y `GET /auditoria/export` (web, con `auth` + `ResolveActiveComplex`). La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
+- **Tope de 10.000 filas:** el conjunto filtrado que supera el tope responde **422** con un mensaje que pide acotar los filtros (API y web por igual). Nunca se entrega un CSV truncado en silencio. 10.001 filas -> 422; exactamente 10.000 -> 200 con 10.001 lineas (cabecera + 10.000).
+- **Correccion de la ronda nativa (CRITICAL, `R2-export-count-fetch-race` y `R3-001`):** el export hacia `count()` y despues traia las filas con `limit(EXPORT_LIMIT)`: una escritura concurrente entre ambos pasos podia dejar un archivo truncado en silencio, contradiciendo la garantia de no truncar. Ahora la comprobacion del tope y la lectura de las filas son **la misma sentencia**: se piden `EXPORT_LIMIT + 1` filas y, si llega esa fila de mas, la respuesta es el rechazo. RED observado (con el codigo viejo, el export hacia **2** consultas sobre `audit_logs`); `test_the_export_checks_the_limit_with_the_same_statement_that_reads_the_rows` lo fija. El mensaje del tope se construye desde `EXPORT_LIMIT` (hallazgo `R2-export-limit-message-duplication` atendido).
+- **Hallazgo informativo que queda abierto:** `R2-service-http-abort` (WARNING): el servicio de dominio lanza el `abort(422)` de HTTP. Es correcto para las superficies HTTP de hoy, pero ensucia el contrato del servicio; queda como trabajo posterior (no se mezclo con la correccion).
+- **Evidencia:** focal del export **OK (25 tests, 57 assertions)**; suite completa verificada por el padre: **773 tests / 2586 assertions, OK** (base previa 745); Pint PASS (264 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-b78746e1875c917e` (base `b8ceb52`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0sk4oa-7-9ebe`.
+- **Nota de proceso:** un `git add -A` del padre commiteo los tests de T27 a medio escribir dentro de un commit documental; la rama `feat/audit-export` (local) se reescribio para que ese commit lleve solo su contenido documental.
