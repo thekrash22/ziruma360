@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
  * Membresias del conjunto (specs S73-S77).
@@ -64,7 +66,7 @@ class MembershipController extends CoreController
      * falla, la vinculacion se revierte y no queda una persona vinculada sin
      * su membresia. La violacion de `UNIQUE(residential_complex_id, user_id)`
      * (la carrera entre dos invitaciones del mismo par) se traduce a un 422
-     * con un mensaje claro, nunca a un 500.
+     * con un mensaje claro, nunca a un 500 (S113).
      */
     public function store(StoreMembershipRequest $request): JsonResponse
     {
@@ -74,50 +76,225 @@ class MembershipController extends CoreController
         $account = $request->account();
         $person = $request->person();
 
-        try {
-            $membership = DB::transaction(function () use ($request, $complexId, $account, $person) {
-                // La persona sin cuenta se vincula a la cuenta invitada
-                // (ACE-P03): no se crea una persona nueva ni una cuenta
-                // nueva.
-                if ($person !== null && $person->user_id === null) {
-                    $person->user_id = $account->id;
-                    $person->save();
-                }
-
-                $membership = new ResidentialComplexMembership;
-                $membership->residential_complex_id = $complexId;
-                $membership->user_id = $account->id;
-                $membership->status = MembershipStatus::INVITED;
-                $membership->invited_by = $request->user()->id;
-                $membership->invited_at = now();
-                $membership->save();
-
-                return $membership;
-            });
-        } catch (QueryException $exception) {
-            if (! $this->isDuplicatedMembership($exception)) {
-                throw $exception;
+        $membership = DB::transaction(function () use ($request, $complexId, $account, $person) {
+            // La persona sin cuenta se vincula a la cuenta invitada
+            // (ACE-P03): no se crea una persona nueva ni una cuenta
+            // nueva.
+            if ($person !== null && $person->user_id === null) {
+                $person->user_id = $account->id;
+                $person->save();
             }
 
-            abort(422, 'Esta cuenta ya tiene una membresía en el conjunto.');
-        }
+            $membership = new ResidentialComplexMembership;
+            $membership->residential_complex_id = $complexId;
+            $membership->user_id = $account->id;
+            $membership->status = MembershipStatus::INVITED;
+            $membership->invited_by = $request->user()->id;
+            $membership->invited_at = now();
+
+            $this->insertMembership($membership, $complexId, (int) $account->id);
+
+            return $membership;
+        });
 
         return $this->present($membership)->response()->setStatusCode(201);
     }
 
     /**
-     * El error es la violacion de `UNIQUE(residential_complex_id, user_id)`.
+     * The insert of the membership, with the race translated (S113, S115).
      *
-     * PostgreSQL responde con el SQLSTATE 23505 (violacion de unicidad) y
-     * MySQL con el 23000; en ambos casos el mensaje nombra la tabla.
+     * Two invitations of the same account to the same complex cross each
+     * other: the second one finds the pair taken and the unique constraint
+     * of the pair rejects its insert. The failure is a 422 with the
+     * duplicated membership message, never a 500.
+     *
+     * The detection rests on the **SQLSTATE** and on the constraint that
+     * rejected the insert, never on the name of the table: a uniqueness
+     * violation of another constraint is not a duplicated membership.
      */
-    protected function isDuplicatedMembership(QueryException $exception): bool
+    protected function insertMembership(ResidentialComplexMembership $membership, int $complexId, int $userId): void
     {
-        if (! in_array((string) $exception->getCode(), ['23505', '23000'], true)) {
+        // A savepoint of its own: after a failure of the database the
+        // transaction is aborted and does not accept queries, and the state
+        // of the pair and the schema have to be read.
+        DB::statement('SAVEPOINT z360_membership_insert');
+
+        try {
+            $membership->save();
+        } catch (QueryException $exception) {
+            if (! $this->restoreTransactionAfterFailedInsert()) {
+                throw $exception;
+            }
+
+            if ($this->isDuplicatedMembership($exception, $complexId, $userId)) {
+                abort(422, 'Esta cuenta ya tiene una membresía en el conjunto.');
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * The failure is the duplicated membership of the pair (complex, account).
+     *
+     * The SQLSTATE says whether the failure is a uniqueness violation (23505
+     * of PostgreSQL, 23000 of MySQL) or a concurrency failure that is not
+     * one (40P01 deadlock, 40001 serialization failure of PostgreSQL). Each
+     * one is resolved with its own evidence:
+     *
+     * - A uniqueness violation is the pair only when the constraint that
+     *   rejected the insert is the one of the pair. A violation of another
+     *   constraint (the primary key, a future `UNIQUE` of the same table) is
+     *   not a duplicated membership.
+     * - A concurrency failure is the pair when the membership of the pair is
+     *   already there: the request is the second of the two concurrent ones.
+     */
+    protected function isDuplicatedMembership(QueryException $exception, int $complexId, int $userId): bool
+    {
+        if ($this->isUniqueViolation($exception)) {
+            return $this->violatedConstraintIsThePair($exception);
+        }
+
+        if ($this->isConcurrencyFailure($exception)) {
+            return $this->membershipPairExists($complexId, $userId);
+        }
+
+        return false;
+    }
+
+    /**
+     * The failure is a violation of a uniqueness constraint.
+     */
+    protected function isUniqueViolation(QueryException $exception): bool
+    {
+        return in_array((string) $exception->getCode(), ['23505', '23000'], true);
+    }
+
+    /**
+     * The failure is a concurrency failure and not a uniqueness violation: a
+     * deadlock (40P01) or a serialization failure (40001) of PostgreSQL.
+     */
+    protected function isConcurrencyFailure(QueryException $exception): bool
+    {
+        return in_array((string) $exception->getCode(), ['40P01', '40001'], true);
+    }
+
+    /**
+     * The constraint that rejected the insert is the one of the pair
+     * (complex, account).
+     *
+     * The name of the constraint comes from the error of the database and the
+     * name of the constraint of the pair comes from the schema: it does not
+     * depend on the name of any table written by hand.
+     */
+    protected function violatedConstraintIsThePair(QueryException $exception): bool
+    {
+        $violated = $this->violatedConstraintName($exception);
+
+        if ($violated === null) {
             return false;
         }
 
-        return str_contains($exception->getMessage(), 'residential_complex_memberships');
+        return $this->isThePairConstraint($violated, $this->pairConstraintName());
+    }
+
+    /**
+     * The constraint that rejected the insert is the one of the pair.
+     *
+     * The names are compared normalized: MySQL names the key of the error
+     * with the table in front (`tabla_indice`) and the schema can return the
+     * index without it, so a plain comparison would never match and the
+     * invitation would answer 500 instead of 422.
+     */
+    protected function isThePairConstraint(?string $violated, ?string $expected): bool
+    {
+        if ($violated === null || $expected === null) {
+            return false;
+        }
+
+        return $this->normalizeConstraintName($violated) === $this->normalizeConstraintName($expected);
+    }
+
+    /**
+     * A constraint name without the table in front and in lower case.
+     */
+    protected function normalizeConstraintName(string $name): string
+    {
+        $normalized = strtolower(trim($name));
+        $prefix = 'residential_complex_memberships_';
+
+        if (str_starts_with($normalized, $prefix)) {
+            $normalized = substr($normalized, strlen($prefix));
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * The name of the constraint that rejected the insert.
+     */
+    protected function violatedConstraintName(QueryException $exception): ?string
+    {
+        $message = $exception->getMessage();
+
+        // PostgreSQL: duplicate key value violates unique constraint "name"
+        if (preg_match('/violates unique constraint "([^"]+)"/', $message, $matches) === 1) {
+            return $matches[1];
+        }
+
+        // MySQL: Duplicate entry '...' for key 'name'
+        if (preg_match("/for key '([^']+)'/", $message, $matches) === 1) {
+            return $matches[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * The name of the unique constraint of the pair (complex, account).
+     */
+    protected function pairConstraintName(): ?string
+    {
+        foreach (Schema::getIndexes('residential_complex_memberships') as $index) {
+            if (($index['unique'] ?? false) !== true) {
+                continue;
+            }
+
+            if (($index['columns'] ?? []) === ['residential_complex_id', 'user_id']) {
+                return $index['name'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The membership of the pair (complex, account) already exists.
+     */
+    protected function membershipPairExists(int $complexId, int $userId): bool
+    {
+        return ResidentialComplexMembership::query()
+            ->where('residential_complex_id', $complexId)
+            ->where('user_id', $userId)
+            ->exists();
+    }
+
+    /**
+     * The transaction is restored to a usable state after a failure of the
+     * insert.
+     *
+     * It returns false when the transaction can not be restored: the failure
+     * is then reported as it is.
+     */
+    protected function restoreTransactionAfterFailedInsert(): bool
+    {
+        try {
+            DB::statement('ROLLBACK TO SAVEPOINT z360_membership_insert');
+        } catch (Throwable) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

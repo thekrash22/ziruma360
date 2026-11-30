@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Gate;
  * Solo roles del catalogo: un rol del sistema o del propio conjunto. Un rol
  * desconocido o de otro conjunto se rechaza con 422 y el conjunto de roles
  * de la membresia queda como estaba: el rechazo no deja la membresia a medias.
+ *
+ * A **deactivated** role is not assigned either (S114): it is not in force
+ * and it grants nothing, so the gate rejects it before writing anything.
  */
 class UpdateMembershipRolesRequest extends FormRequest
 {
@@ -45,8 +48,8 @@ class UpdateMembershipRolesRequest extends FormRequest
     }
 
     /**
-     * Los roles tienen que existir y ser del conjunto, y su vigencia no puede
-     * ser contradictoria.
+     * The roles have to exist, belong to the complex, be in force, and their
+     * validity cannot be contradictory.
      */
     public function withValidator(Validator $validator): void
     {
@@ -76,6 +79,15 @@ class UpdateMembershipRolesRequest extends FormRequest
                     $validator->errors()->add(
                         "roles.{$index}",
                         'El rol indicado pertenece a otro conjunto.'
+                    );
+
+                    continue;
+                }
+
+                if (! $resolved->isActive()) {
+                    $validator->errors()->add(
+                        "roles.{$index}",
+                        'El rol indicado está desactivado.'
                     );
 
                     continue;
