@@ -100,6 +100,8 @@ class BuildingController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
+
         $this->authorizeCreate($request);
 
         $validated = $request->validate([
@@ -113,6 +115,17 @@ class BuildingController extends Controller
             'status' => 'string',
             'metadata' => 'nullable|array',
         ]);
+
+        // Un edificio **desactivado** se crea con la puerta de desactivar:
+        // crear uno desactivado no es crear, es materializar un estado que
+        // exige `building.delete`.
+        if (($validated['status'] ?? null) === BuildingStatus::INACTIVE->value) {
+            abort_unless(
+                $this->policy()->deactivate($user, $this->complexId()),
+                403,
+                'No tienes permiso para crear edificios desactivados.'
+            );
+        }
 
         // Validate elevator constraint
         if ($validated['has_elevators'] ?? false) {
@@ -232,12 +245,6 @@ class BuildingController extends Controller
     {
         $user = $request->user();
 
-        abort_unless(
-            $this->policy()->update($user, $building),
-            403,
-            'No tienes permiso para editar este edificio.'
-        );
-
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:50',
@@ -260,16 +267,23 @@ class BuildingController extends Controller
             }
         }
 
-        // La escritura y el chequeo de la puerta van en la misma transaccion,
-        // con la fila bloqueada: si el estado cambia entre el chequeo y la
-        // escritura, la comparacion se hace contra el estado **vigente** y no
-        // contra el que se cargo (hallazgo `R3-001` de la ronda nativa: la
-        // carrera podria esquivar la puerta de desactivar).
+        // La escritura y las dos comprobaciones de puerta van en la misma
+        // transaccion, con la fila bloqueada: si el estado o los permisos
+        // cambian entre el chequeo y la escritura, la comparacion se hace
+        // contra el estado **vigente** y el permiso se resuelve en el mismo
+        // instante de la escritura (hallazgos `R3-001` y
+        // `R3-permission-check-before-write` de las rondas nativas).
         DB::transaction(function () use ($user, $building, $validated): void {
             $current = Building::query()
                 ->whereKey($building->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            abort_unless(
+                $this->policy()->update($user, $current),
+                403,
+                'No tienes permiso para editar este edificio.'
+            );
 
             $this->authorizeStatusChange($user, $current, $validated);
 

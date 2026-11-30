@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\ComplexPermission;
 use App\Models\Building;
 use App\Models\User;
+use App\Services\ComplexContext;
 use App\Services\PermissionService;
 
 /**
@@ -27,8 +28,12 @@ class BuildingPolicy
 {
     /**
      * Listado de edificios del conjunto.
+     *
+     * El conjunto es un argumento opcional para que el idioma del Gate
+     * (`Gate::allows('viewAny', Building::class)`) no rompa con un
+     * `TypeError`: un argumento que no sea un conjunto **falla cerrado**.
      */
-    public function viewAny(User $user, ?int $complexId = null): bool
+    public function viewAny(User $user, int|string|null $complexId = null): bool
     {
         return $this->allows($user, ComplexPermission::BUILDING_VIEW, $complexId);
     }
@@ -38,13 +43,13 @@ class BuildingPolicy
      */
     public function view(User $user, Building $building): bool
     {
-        return $this->viewAny($user, $this->complexIdOf($building));
+        return $this->allowsForBuilding($user, ComplexPermission::BUILDING_VIEW, $building);
     }
 
     /**
      * Alta de un edificio en el conjunto.
      */
-    public function create(User $user, ?int $complexId): bool
+    public function create(User $user, int|string|null $complexId = null): bool
     {
         return $this->allows($user, ComplexPermission::BUILDING_CREATE, $complexId);
     }
@@ -54,7 +59,7 @@ class BuildingPolicy
      */
     public function update(User $user, Building $building): bool
     {
-        return $this->allows($user, ComplexPermission::BUILDING_EDIT, $this->complexIdOf($building));
+        return $this->allowsForBuilding($user, ComplexPermission::BUILDING_EDIT, $building);
     }
 
     /**
@@ -63,7 +68,7 @@ class BuildingPolicy
      */
     public function disable(User $user, Building $building): bool
     {
-        return $this->allows($user, ComplexPermission::BUILDING_DELETE, $this->complexIdOf($building));
+        return $this->allowsForBuilding($user, ComplexPermission::BUILDING_DELETE, $building);
     }
 
     /**
@@ -71,15 +76,23 @@ class BuildingPolicy
      */
     public function viewFloors(User $user, Building $building): bool
     {
-        return $this->allows($user, ComplexPermission::FLOOR_VIEW, $this->complexIdOf($building));
+        return $this->allowsForBuilding($user, ComplexPermission::FLOOR_VIEW, $building);
     }
 
     /**
      * Los pisos del conjunto (el conteo que publica el listado).
      */
-    public function viewFloorsOf(User $user, ?int $complexId): bool
+    public function viewFloorsOf(User $user, int|string|null $complexId = null): bool
     {
         return $this->allows($user, ComplexPermission::FLOOR_VIEW, $complexId);
+    }
+
+    /**
+     * Desactivar un edificio del conjunto (tambien al crearlo desactivado).
+     */
+    public function deactivate(User $user, int|string|null $complexId = null): bool
+    {
+        return $this->allows($user, ComplexPermission::BUILDING_DELETE, $complexId);
     }
 
     /**
@@ -87,21 +100,46 @@ class BuildingPolicy
      */
     public function createFloors(User $user, Building $building): bool
     {
-        return $this->allows($user, ComplexPermission::FLOOR_CREATE, $this->complexIdOf($building));
+        return $this->allowsForBuilding($user, ComplexPermission::FLOOR_CREATE, $building);
     }
 
     /**
      * El permiso del catalogo resuelto en el conjunto.
      *
-     * Sin conjunto resuelto no hay nada que conceder (spec S126).
+     * Sin conjunto resuelto no hay nada que conceder (spec S126), y un
+     * argumento que no sea un conjunto tampoco: falla cerrado.
      */
-    private function allows(User $user, ComplexPermission $permission, ?int $complexId): bool
+    private function allows(User $user, ComplexPermission $permission, int|string|null $complexId): bool
     {
-        if ($complexId === null) {
+        if (! is_int($complexId)) {
             return false;
         }
 
         return PermissionService::has($user, $permission, $complexId);
+    }
+
+    /**
+     * El permiso sobre un edificio del conjunto.
+     *
+     * El recurso tiene que ser del **conjunto activo**: el ambito global ya
+     * lo limita, pero la puerta no descansa solo en el (defensa en
+     * profundidad): un edificio de otro conjunto no se opera ni se ve.
+     */
+    private function allowsForBuilding(User $user, ComplexPermission $permission, Building $building): bool
+    {
+        $complexId = $this->complexIdOf($building);
+
+        if ($complexId === null) {
+            return false;
+        }
+
+        $active = ComplexContext::getCurrentComplexId();
+
+        if ($active === null || (int) $active !== $complexId) {
+            return false;
+        }
+
+        return $this->allows($user, $permission, $complexId);
     }
 
     /**

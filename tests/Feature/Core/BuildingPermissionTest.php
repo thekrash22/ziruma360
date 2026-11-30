@@ -10,7 +10,9 @@ use App\Models\ResidentialComplex;
 use App\Models\ResidentialComplexMembership;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\BuildingPolicy;
 use App\Services\ComplexContext;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Testing\AssertableInertia;
 
 /**
@@ -576,6 +578,78 @@ class BuildingPermissionTest extends CoreTestCase
         $response->assertInertia(fn (AssertableInertia $page) => $page
             ->where('buildings.data.0.floors_count', 1)
         );
+    }
+
+    public function test_a_member_with_the_create_permission_cannot_create_a_deactivated_building(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.create']);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->post('/buildings', [
+            'name' => 'Torre A',
+            'code' => 'A',
+            'building_type' => 'tower',
+            'status' => 'inactive',
+        ]);
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseMissing('buildings', [
+            'residential_complex_id' => $complex->id,
+            'name' => 'Torre A',
+        ]);
+    }
+
+    public function test_a_member_with_the_delete_permission_can_create_a_deactivated_building(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.create', 'building.delete']);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->post('/buildings', [
+            'name' => 'Torre A',
+            'code' => 'A',
+            'building_type' => 'tower',
+            'status' => 'inactive',
+        ]);
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('buildings', [
+            'residential_complex_id' => $complex->id,
+            'name' => 'Torre A',
+            'status' => 'inactive',
+        ]);
+    }
+
+    public function test_the_gate_idiom_of_the_policy_fails_closed(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // The standard Gate form passes the model class: the door must not
+        // blow up with a TypeError, and it must not open either.
+        $this->actingAs($admin);
+
+        $this->assertFalse(Gate::allows('viewAny', Building::class));
+        $this->assertTrue(Gate::allows('viewAny', [Building::class, $complex->id]));
+    }
+
+    public function test_the_door_does_not_open_for_a_building_of_another_complex(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $other = $this->makeComplex('Otro conjunto');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+        $foreign = $this->makeBuilding($other, 'Torre Ajena', 'B');
+
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // The actor has the permission in its own complex, but the building
+        // belongs to another one: the door stays closed.
+        $this->assertFalse(app(BuildingPolicy::class)->update($admin, $foreign));
+        $this->assertFalse(app(BuildingPolicy::class)->disable($admin, $foreign));
     }
 
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
