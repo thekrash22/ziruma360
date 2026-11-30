@@ -61,19 +61,17 @@ sin puerta operable** (`building.*` 4, `floor.*` 4, `employment.*` 3, `occupancy
 T24 es trabajo de construccion, no una deuda del programa de deudas: define su propio alcance
 y sus specs (`S117` en adelante) en el feature doc.
 
-**Decisiones de producto ya tomadas (2026-11-30, registro L16 del doc del programa):**
-
-1. **D-10**: el cambio de estado de un modulo del conjunto **debe auditarse** (hoy no se audita).
-   Abre un work unit nuevo: el dominio de modulos del conjunto pasa a ser un dominio auditado,
-   con la puerta y el aislamiento que ya usan los otros siete.
-2. **D-11**: el CSV descargable **reduce los snapshots a un resumen**, para no publicar datos
-   personales en claro. Afecta a la superficie de exportacion de la traza (T27, S109); el
-   endpoint JSON de la traza no cambia.
-
 **Y sigue abierta una decision de producto (heredada de T17):** que roles de la matriz reciben
 el permiso de ver el documento de una persona en claro, y si la ficha completa debe poder
 pedirlo por una peticion expresa. Ningun rol sembrado puede hoy gestionar personas sin ver
 el documento.
+
+**Programa de las decisiones de auditoria (cerrado, 2026-11-30).** Las dos decisiones anotadas
+se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (specs
+S117-S123): **T31** (D-10, el modulo del conjunto pasa a ser un dominio auditado, la siembra no
+escribe traza y ningun camino de escritura puede esquivarla) y **T32** (D-11, el CSV publica un
+resumen con los nombres de los atributos y ningun valor). Commits `18ebb94`, `a174b7e` y
+`a85a511`; PR #39 (T31, base `stg`) y PR #40 (T32, encadenada sobre el #39).
 **Y una decision de entrega**: `stg` esta **244 commits adelante de `main`** (`main` sigue en
 `2864c2c`, PR #3). El promote de `stg` a `main` lo hace el usuario.
 
@@ -153,10 +151,11 @@ Es idempotente por `code`: si el conjunto ya existe, no crea nada y devuelve cod
 - **T24 (construccion)**: las 22 claves de `ComplexPermission` sin puerta operable
   (`building.*`, `floor.*`, `employment.*`, `occupancy.*`, `parking.*`, `access.*`, y las
   `stay.*` que son del modulo de rentas cortas, §9). Es la unidad grande pendiente del core.
-- **D-10**: **decidido el 2026-11-30**: el cambio de estado de un modulo del conjunto **debe
-  auditarse** (hoy no se audita). Abre un work unit nuevo, fuera del programa de deudas.
-- **D-11**: **decidido el 2026-11-30**: el CSV descargable **reduce los snapshots a un resumen**,
-  para no publicar datos personales en claro. Abre un work unit nuevo, fuera del programa de deudas.
+- **D-10**: **decidido y ejecutado el 2026-11-30**: el cambio de estado de un modulo del conjunto
+  **se audita** (PR #39, rama `feat/audit-module-state`).
+- **D-11**: **decidido y ejecutado el 2026-11-30**: el CSV descargable **reduce los snapshots a un
+  resumen** con los nombres de los atributos, sin publicar valores (PR #40, rama
+  `feat/audit-export-summary`).
 - **Decision de producto heredada de T17**: que roles de la matriz reciben el permiso de ver
   el documento de una persona en claro, y si la ficha completa debe poder pedirlo por peticion
   expresa. Ningun rol sembrado puede hoy gestionar personas sin ver el documento.
