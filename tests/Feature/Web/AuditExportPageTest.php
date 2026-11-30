@@ -151,8 +151,7 @@ class AuditExportPageTest extends CoreTestCase
             'correlation_id',
             'actor_id',
             'actor_name',
-            'before_data',
-            'after_data',
+            'changes',
         ], $rows[0]);
 
         $this->assertContains('42', $this->entityIdsOf($rows));

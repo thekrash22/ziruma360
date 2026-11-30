@@ -43,10 +43,14 @@ final class AuditTrail
     public const EXPORT_LIMIT_MESSAGE = 'El conjunto filtrado supera el tope de '.self::EXPORT_LIMIT.' registros del export. Acota los filtros (rango de fechas, entidad o actor) para exportar menos filas.';
 
     /**
-     * The columns of the exported file (spec S109).
+     * The columns of the exported file (specs S109 and S121).
      *
      * They are the columns of the listing: the actor is exposed by id and
      * name, never by email (the trail does not publish contact data).
+     *
+     * The snapshot is not published: the file holds one column of summary
+     * (`changes`) with the names of the attributes of the change, never
+     * their values (spec S121).
      *
      * @var list<string>
      */
@@ -59,8 +63,7 @@ final class AuditTrail
         'correlation_id',
         'actor_id',
         'actor_name',
-        'before_data',
-        'after_data',
+        'changes',
     ];
 
     /**
@@ -244,8 +247,7 @@ final class AuditTrail
                 $record->correlation_id ?? '',
                 $record->actor_user_id === null ? '' : (string) $record->actor_user_id,
                 $record->actor?->name ?? '',
-                self::encodeSnapshot($record->before_data),
-                self::encodeSnapshot($record->after_data),
+                self::encodeSummary($record->action, $record->before_data, $record->after_data),
             ];
 
             fputcsv($handle, array_map(self::cell(...), $row));
@@ -282,19 +284,42 @@ final class AuditTrail
     }
 
     /**
-     * A snapshot of the trail, as the text of a cell of the file.
+     * The summary of a change, as the text of a cell of the file.
      *
-     * @param  array<string, mixed>|null  $snapshot
+     * The file never publishes the values of the snapshot (spec S121): the
+     * cell holds the names of the attributes of the change and nothing
+     * else.
+     *
+     * The names depend on the action (spec S122): a creation and a deletion
+     * name every attribute of the record (the trail keeps them in
+     * `after_data` and in `before_data` respectively), and an update names
+     * the attributes that changed (the trail keeps them in `after_data`).
+     * When the side of the action is empty, the other one is used as a
+     * fallback: the summary is always the names the trail holds.
+     *
+     * The cell is neutralized against the injection of formulas like every
+     * other cell of the file (`cell()`).
+     *
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
      */
-    private static function encodeSnapshot(?array $snapshot): string
+    private static function encodeSummary(string $action, ?array $before, ?array $after): string
     {
-        if ($snapshot === null) {
-            return '';
-        }
+        $attributes = match ($action) {
+            'deleted' => $before ?? $after,
+            default => $after ?? $before,
+        };
 
-        $encoded = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $names = array_keys($attributes ?? []);
 
-        return $encoded === false ? '' : $encoded;
+        // The names are sorted: the order of the keys of the snapshot is
+        // not the order of the database (a `jsonb` does not keep it), and
+        // the summary of the file has to be the same for the same change.
+        sort($names, SORT_STRING);
+
+        $encoded = json_encode($names, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $encoded === false ? '[]' : $encoded;
     }
 
     /**
