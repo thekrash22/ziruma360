@@ -2,6 +2,7 @@
 
 use App\Enums\MembershipStatus;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Web\ApartmentTypeController;
 use App\Http\Controllers\Web\AuditLogController;
 use App\Http\Controllers\Web\BuildingController;
 use App\Http\Controllers\Web\ComplexController;
@@ -67,6 +68,28 @@ Route::middleware('auth')->group(function () {
     Route::put('/buildings/{building}', [BuildingController::class, 'update'])->name('buildings.update');
     Route::delete('/buildings/{building}', [BuildingController::class, 'destroy'])->name('buildings.destroy');
     Route::post('/buildings/{building}/floors/generate', [BuildingController::class, 'generateFloors'])->name('buildings.floors.generate');
+
+    /*
+    | Apartment types CRUD: los valores de referencia de los apartamentos.
+    |
+    | Las tipologias son datos de referencia de la estructura fisica (spec
+    | §3.4): codigo, nombre, area, coeficiente, caracteristicas y estado. La
+    | puerta es la de la estructura fisica (spec S128): `building.view` para
+    | leer, `building.create` para el alta, `building.edit` para editar y
+    | `building.delete` para desactivar.
+    |
+    | No hay borrado duro (spec S130, S135): la baja es una **desactivacion**
+    | (`status = inactive`), asi que la superficie de baja es un POST a su
+    | propia ruta y el recurso nunca se borra. El aislamiento lo da el
+    | ambito global del modelo (`BelongsToComplex`): una tipologia de otro
+    | conjunto es 404 (spec S134).
+    */
+    Route::get('/apartment-types', [ApartmentTypeController::class, 'index'])->name('apartment-types.index');
+    Route::get('/apartment-types/create', [ApartmentTypeController::class, 'create'])->name('apartment-types.create');
+    Route::post('/apartment-types', [ApartmentTypeController::class, 'store'])->name('apartment-types.store');
+    Route::get('/apartment-types/{apartmentType}/edit', [ApartmentTypeController::class, 'edit'])->name('apartment-types.edit');
+    Route::put('/apartment-types/{apartmentType}', [ApartmentTypeController::class, 'update'])->name('apartment-types.update');
+    Route::post('/apartment-types/{apartmentType}/deactivate', [ApartmentTypeController::class, 'deactivate'])->name('apartment-types.deactivate');
 
     /*
     | Complexes: la UI del tenant root (spec S94).
