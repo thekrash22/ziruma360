@@ -24,9 +24,9 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
 | T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
-| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
-| T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
-| T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
+| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
+| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
 ## Log
 
@@ -129,3 +129,62 @@ Criterios de aceptacion:
 - **Auditoria (decision del padre, pendiente de confirmacion):** el cambio de estado de un modulo **no** se audita. La lista de los siete dominios auditados es cerrada (decision L3 del programa) y `ResidentialComplexModule` no es uno de ellos; el cambio queda registrado en el propio estado del modulo. Se registra como **D-10** (decision pendiente del spec): si el spec quiere que el cambio de politica del conjunto quede auditado, hay que abrir la lista de dominios auditados.
 
 Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
+
+**L10.** T28 (S110), implementacion y evidencia.
+
+- **Detalle con todo el catalogo:** el detalle de `/complexes/{complex}` publica **una sola** prop `modules` con **todo** el catalogo (los 6 modulos del enum `ComplexModule`) y su estado (`enabled`, `core`), en el orden del catalogo (nucleos primero). Los modulos de **nucleo** (`core.structure`, `core.people`) salen siempre como habilitados y no se pueden deshabilitar. El worker habia publicado dos props (`modules` con los habilitados y `moduleCatalog` con el catalogo) para no tocar un test previo que fijaba `has('modules', 3)`: ese test fijaba justamente la deuda que S110 corrige, asi que se unifico en una sola prop y el test previo se actualizo a `has('modules', 6)`.
+- **Accion:** `POST /complexes/{complex}/modules/{module}` (`complexes.modules.toggle`) habilita o deshabilita un modulo opcional. La puerta es `complex.manage_settings` (la policy `updateSettings`): sin permiso -> 403. El conjunto se resuelve como en las demas rutas de conjuntos (el actor tiene que pertenecer a el o ser admin de plataforma): un conjunto ajeno -> 404 sin filtrar su existencia. Un `module_key` fuera del catalogo -> 404 y no se crea fila. Un modulo de nucleo -> 422 y la fila sigue habilitada. Si el conjunto no tiene fila para ese modulo, la accion la crea con el estado pedido.
+- **Menu:** la seccion "Proximamente" del panel lateral desaparece completa (Areas Comunes, Propietarios, Rentas Cortas, Configuracion). No se anade ninguna entrada nueva; las reales (Dashboard, Edificios, Unidades, Personas, Conjuntos, Auditoria) siguen intactas.
+- **Auditoria:** el cambio de estado de un modulo **no** se audita (decision L9, pendiente **D-10**). La prueba `test_the_change_of_state_of_a_module_is_not_audited` fija que `audit_logs` no crece.
+- **Correccion de la ronda nativa (CRITICAL, `R3-invalid-enabled-coercion`):** `filter_var($value, FILTER_VALIDATE_BOOLEAN)` convierte **cualquier** valor mal escrito en `false`, asi que un `enabled=tru` deshabilitaba el modulo y la accion respondia que todo fue bien. Ahora el estado se valida (`in:1,0,true,false,on,off`) y un valor invalido se rechaza con errores de validacion, conservando el estado del modulo. RED observado (con el codigo viejo: "Session is missing expected key [errors]").
+- **Evidencia:** focal del modulo **OK (17 tests, 149 assertions)**; suite completa verificada por el padre: **792 tests / 2788 assertions, OK** (base previa 776); Pint PASS (265 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-d7275e771145242b` (base `5623152`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0tt57x-9-evb4`.
+
+**L10b.** Revision adversarial de T28 (`jd-judge-a`, task `mx0tt57x-9-evb4`): sin hallazgos bloqueantes para la superficie, pero con cinco puntos que se atendieron.
+
+- **`JD-A-001` (HIGH) — el booleano de verdad era rechazado:** la regla `in:1,0,true,false,on,off` de la correccion anterior comparaba `(string) $value`, y `(string) false === ''`: un cliente JSON que mandara `{"enabled": false}` recibia 422 y **nunca deshabilitaba el modulo** (la UI envia 0/1, por eso no se veia). El estado se normaliza ahora con una regla propia que acepta el booleano de verdad, el `1`/`0` y las formas de texto (`true`, `false`, `on`, `off`), y rechaza lo demas. RED observado: con la regla anterior, `{"enabled": false}` respondia "The selected enabled is invalid." y el modulo conservaba el estado.
+- **`JD-A-002` (MEDIUM) — el pin del Vue era blando:** afirmaba la presencia de tres cadenas, asi que seis de siete mutaciones del componente lo dejaban verde (quitar el `@click`, vaciar el payload, habilitar siempre, dar boton a los modulos de nucleo...). El pin afirma ahora el cableado real: el `@click="toggleModule(module)"`, la ruta con el uuid y la clave del modulo, el payload `{ enabled: module.enabled ? 0 : 1 }`, las condiciones `v-if="module.core"` y `v-else-if="!props.canManageModules"`, y que los errores se muestran.
+- **`JD-A-003` (LOW) — un modulo habilitado podia quedar sin configuracion:** la fila que siembro el observer nace con `settings` vacio y la rama de "habilitar" no completaba la configuracion por defecto (la de crear si lo hacia). Habilitar ahora completa la configuracion por defecto sin pisar lo que ya habia.
+- **`JD-A-004` (LOW) — el error de una accion rechazada era invisible:** la pagina no renderizaba los errores de validacion. La pagina los muestra ahora.
+- **`JD-A-005` (SUGGESTION) — el invariante de nucleo solo vivia en la ruta:** `ResidentialComplex::disableModule()` y `ResidentialComplexModule::disable()` podian deshabilitar un modulo de nucleo, y el detalle lo mostraba habilitado aunque la fila dijera lo contrario. El invariante se sostiene ahora en el modelo (los dos metodos rechazan con `LogicException`).
+
+Evidencia tras los arreglos: focal **OK (20 tests, 163 assertions)** y conjunto de las pantallas de conjuntos **OK (38 tests, 383 assertions)**; suite completa verificada por el padre: **796 tests / 2805 assertions, OK**; Pint PASS (265 archivos); `vue-tsc --noEmit` sin errores. Segunda ronda nativa de T28: lineage `review-1401d544b72aa3d0`, **APROBADA** con autoridad quemada (el primer intento de captura fue rechazado por el proveedor en la admision del resultado del reviewer de fiabilidad, que no consumio el slot; se reejecuto con STATUS fresco, como pidio el proveedor).
+
+**L11.** T29 (S111, S112, S116), alcance y criterios de aceptacion. La unidad trabaja sobre `App\Console\Commands\ComplexBootstrapCommand` (`z360:create-complex`).
+
+Criterios de aceptacion de S111 (salida saneada):
+- Ante un fallo de base, el comando informa del fallo **sin volcar el detalle crudo de la excepcion** (el mensaje de una excepcion de base lleva SQL, tablas y columnas). El detalle tecnico va al registro de la aplicacion (`report($exception)`), no a la consola.
+- El codigo de salida sigue siendo 1 y no se crea nada a medias (la transaccion ya lo garantiza).
+- Los mensajes propios del comando (por ejemplo "el conjunto con el codigo X ya existe" o "falta --admin-password") se siguen mostrando: no son volcados de excepcion, son la explicacion del comando.
+
+Criterios de aceptacion de S112 (promocion explicita):
+- Cuando la cuenta del administrador **ya existe** (solo se nombra por correo), promoverla a administrador de plataforma exige una **confirmacion explicita del operador**: una opcion de la linea de comandos (`--promote-existing`).
+- Sin la opcion, el comando NO promueve la cuenta: informa con un mensaje claro de que la cuenta ya existe y de que su promocion a administrador de plataforma exige la confirmacion explicita, no crea membresia ni rol, y devuelve codigo de salida 1.
+- Con la opcion, el comando se comporta como hoy (crea el conjunto en borrador, la membresia activa y la asignacion vigente de `platform_admin` reutilizando la cuenta existente).
+- Crear una cuenta **nueva** (con `--admin-password`) no necesita la confirmacion: ese es el camino de bootstrap previsto.
+- La opcion queda documentada en la ayuda del comando (`--help`).
+
+Criterios de aceptacion de S116 (deuda vencida):
+- La spec del core **si** esta versionada: `git ls-files docs/` incluye `docs/Ziruma360_Core_Administracion_Conjunto.md`, y la version trackeada lleva el enmiendo de §6 (la nota de que la suite es PHPUnit puro, ejecutada con el runner de Pest, registrada en el Log del feature doc L31). La deuda se cierra como **vencida** con esa evidencia; no hay cambio de codigo, solo el registro en el documento.
+
+Regla de trabajo: TDD con RED y GREEN observables (la prueba comprueba la salida de la consola, no el estado interno), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
+
+**L12.** T30 (S113, S114, S115), alcance y criterios de aceptacion. La unidad trabaja sobre la superficie de membresias: `App\Http\Controllers\Api\Core\MembershipController` (alta/invitacion y `isDuplicatedMembership`) y `App\Http\Requests\Core\UpdateMembershipRolesRequest` (asignacion y reposicion de roles).
+
+Estado actual (leido): `MembershipController::store()` envuelve el alta en `DB::transaction` y captura el `QueryException`; `isDuplicatedMembership()` exige SQLSTATE `23505`/`23000` **y** ademas que el mensaje nombre la tabla `residential_complex_memberships`; si el SQLSTATE no es ese, la excepcion se vuelve a lanzar (500). `UpdateMembershipRolesRequest` valida que el rol exista, que sea del conjunto (o de catalogo) y la vigencia, pero **no** que el rol siga activo.
+
+Criterios de aceptacion de S113 (invitacion concurrente: 422, no 500):
+- Dos invitaciones concurrentes de la misma persona al mismo conjunto dejan **422** con el mensaje de membresia duplicada, no un 500.
+- La traduccion cubre tambien los fallos de concurrencia que no son una violacion de unicidad (por ejemplo un bloqueo mutuo o un fallo de serializacion de PostgreSQL): si la peticion es la segunda de las dos y el par ya existe, la respuesta es 422.
+- El resto de los errores de base **no** se disimulan: un fallo que no es de duplicado sigue siendo un error (no un 422 de duplicado).
+
+Criterios de aceptacion de S114 (rol desactivado no asignable):
+- Asignar un rol **desactivado** (`is_active = false`) a una membresia se rechaza con 422 y un mensaje claro ("El rol indicado está desactivado."), y el conjunto de roles de la membresia **queda como estaba** (el rechazo no deja la membresia a medias).
+- Reponer el conjunto de roles de una membresia con un rol desactivado se rechaza igual.
+- Un rol desactivado de otro conjunto tampoco se asigna (sigue siendo 404/422 segun corresponda, sin cambiar el estado).
+- Un rol **activo** se asigna como hasta ahora.
+
+Criterios de aceptacion de S115 (duplicado por SQLSTATE):
+- La deteccion del duplicado se apoya en el **SQLSTATE**, no en el nombre de la tabla: una violacion de unicidad que **no** sea la del par (complex, cuenta) no se traduce a "membresia duplicada".
+- La prueba tiene que demostrar que una violacion de unicidad sobre otra restriccion (por ejemplo la clave primaria, o una unicidad futura de la misma tabla) no se reporta como membresia duplicada.
+
+Regla de trabajo: TDD con RED y GREEN observables (codigo de estado y mensaje, y el estado del conjunto de roles de la membresia), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. Para la prueba de concurrencia: dos conexiones reales a PostgreSQL (el repositorio ya tiene pruebas de concurrencia con dos conexiones, por ejemplo `tests/Feature/PropertyUnitOwnershipConcurrencyTest.php` y `tests/Feature/UnitLeaseOccupancyConcurrencyTest.php`; copiá su estilo). No abras una segunda conexion a `z360_test` dentro de un test que ya esta dentro de la transaccion de `RefreshDatabase` (provoca un deadlock): usá una base aparte para esas pruebas.

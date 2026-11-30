@@ -80,43 +80,6 @@ const menuGroups: MenuGroup[] = [
       },
     ],
   },
-  {
-    title: 'Próximamente',
-    items: [
-      {
-        label: 'Áreas Comunes',
-        icon: 'grid',
-        children: [
-          { label: 'Ver', route: '', icon: 'grid' },
-          { label: 'Crear', route: '', icon: 'grid' },
-        ],
-      },
-      {
-        label: 'Propietarios',
-        icon: 'user',
-        children: [
-          { label: 'Ver', route: '', icon: 'user' },
-          { label: 'Crear', route: '', icon: 'user' },
-        ],
-      },
-      {
-        label: 'Rentas Cortas',
-        icon: 'calendar',
-        children: [
-          { label: 'Estancias', route: '', icon: 'calendar' },
-          { label: 'Visitantes', route: '', icon: 'users' },
-        ],
-      },
-      {
-        label: 'Configuración',
-        icon: 'settings',
-        children: [
-          { label: 'General', route: '', icon: 'cog' },
-          { label: 'Roles', route: '', icon: 'shield' },
-        ],
-      },
-    ],
-  },
 ];
 
 // Icon paths

@@ -9,9 +9,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreResidentialComplexRequest;
 use App\Models\ResidentialComplex;
 use App\Models\ResidentialComplexMembership;
+use App\Models\ResidentialComplexModule;
 use App\Models\Role;
 use App\Services\ComplexCatalog;
 use App\Services\ComplexContext;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -104,8 +106,8 @@ class ComplexController extends Controller
     }
 
     /**
-     * Ficha del conjunto: identidad, estado, modulos habilitados, roles del
-     * catalogo y miembros del conjunto.
+     * Ficha del conjunto: identidad, estado, modulos del catalogo con su
+     * estado, roles del catalogo y miembros del conjunto.
      */
     public function show(Request $request, string $complex): Response
     {
@@ -117,10 +119,102 @@ class ComplexController extends Controller
 
         return Inertia::render('Complexes/Show', [
             'complex' => $this->identity($model),
-            'modules' => $this->modules($model),
+            // Todo el catalogo con su estado: el detalle muestra tambien los
+            // modulos deshabilitados (spec S110).
+            'modules' => $this->moduleCatalog($model),
+            // La puerta de escritura del conjunto: sin ella no se habilita ni
+            // se deshabilita ningun modulo.
+            'canManageModules' => Gate::allows('updateSettings', $model),
             'roles' => $this->roles($model),
             'members' => $this->members($model),
         ]);
+    }
+
+    /**
+     * Habilita o deshabilita un modulo opcional del conjunto (spec S110).
+     *
+     * La puerta es la de escritura del conjunto (`complex.manage_settings`,
+     * la policy `updateSettings`): sin ella la respuesta es 403.
+     *
+     * El conjunto se resuelve como en las demas rutas de conjuntos: el
+     * actor tiene que pertenecer a el o ser administrador de plataforma; un
+     * conjunto ajeno (o un actor sin conjunto) responde 404, sin filtrar su
+     * existencia.
+     *
+     * Un `module_key` que no esta en el catalogo no existe: responde 404.
+     * Un modulo de nucleo esta siempre habilitado: su estado no se cambia.
+     *
+     * Si el conjunto no tiene fila para ese modulo, la accion la crea con
+     * el estado pedido: un conjunto puede habilitar un modulo que todavia
+     * no tiene.
+     */
+    public function toggleModule(Request $request, string $complex, string $module): RedirectResponse
+    {
+        $model = $this->resolve($complex);
+
+        // Un conjunto fuera del alcance del actor no se resuelve: 404.
+        abort_unless(Gate::allows('view', $model), 404, 'Conjunto no encontrado.');
+
+        abort_unless(
+            Gate::allows('updateSettings', $model),
+            403,
+            'No tienes permiso para gestionar la configuracion del conjunto.'
+        );
+
+        $catalog = ComplexModule::tryFrom($module);
+
+        // No se inventa un modulo: una clave que no esta en el catalogo no
+        // existe.
+        abort_if($catalog === null, 404, 'Modulo no encontrado.');
+
+        // Los modulos de nucleo estan siempre habilitados.
+        abort_if($catalog->isCore(), 422, 'Los modulos de nucleo estan siempre habilitados.');
+
+        $row = $model->modules()->where('module_key', $catalog->value)->first();
+
+        // El estado pedido es explicito; si no viene, la accion alterna el
+        // estado actual. Un valor que no es un booleano se rechaza (no se
+        // coerciona): un `enabled=tru` deshabilitaria el modulo por error y
+        // la accion responderia que todo fue bien.
+        if ($request->has('enabled')) {
+            $validated = $request->validate([
+                'enabled' => [
+                    'required',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (self::booleanState($value) === null) {
+                            $fail('El estado del modulo debe ser un booleano (1, 0, true, false, on, off).');
+                        }
+                    },
+                ],
+            ]);
+
+            $enabled = self::booleanState($validated['enabled']);
+        } else {
+            $enabled = ! ($row?->enabled ?? false);
+        }
+
+        if ($row === null) {
+            $model->modules()->create([
+                'module_key' => $catalog->value,
+                'enabled' => $enabled,
+                'settings' => $enabled ? $catalog->defaultSettings() : null,
+            ]);
+        } else {
+            // Un modulo que se habilita tiene su configuracion por defecto:
+            // la fila que sembro el observer nace sin configuracion, y un
+            // modulo habilitado sin configurar no es lo mismo que uno
+            // recien creado.
+            $row->update([
+                'enabled' => $enabled,
+                'settings' => $enabled
+                    ? array_merge($catalog->defaultSettings(), $row->settings ?? [])
+                    : $row->settings,
+            ]);
+        }
+
+        return redirect()
+            ->route('complexes.show', $model->uuid)
+            ->with('success', $enabled ? 'Modulo habilitado.' : 'Modulo deshabilitado.');
     }
 
     /**
@@ -146,6 +240,39 @@ class ComplexController extends Controller
         return redirect()
             ->to($target)
             ->with('success', 'Conjunto activo actualizado.');
+    }
+
+    /**
+     * El estado de un modulo como booleano, o null si no lo es.
+     *
+     * Acepta el booleano de verdad (`true`/`false`), el `1`/`0` y las
+     * formas de texto que usan los formularios (`true`, `false`, `on`,
+     * `off`). Un valor que no es ninguno de esos es null: no se coerciona
+     * a falso, porque eso deshabilitaria el modulo por error.
+     */
+    private static function booleanState(mixed $value): ?bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value) && ($value === 0 || $value === 1)) {
+            return $value === 1;
+        }
+
+        if (is_string($value)) {
+            $normalized = strtolower(trim($value));
+
+            if (in_array($normalized, ['1', 'true', 'on'], true)) {
+                return true;
+            }
+
+            if (in_array($normalized, ['0', 'false', 'off'], true)) {
+                return false;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -202,32 +329,30 @@ class ComplexController extends Controller
     }
 
     /**
-     * Modulos habilitados del conjunto.
+     * Catalogo completo de modulos con su estado (spec S110).
      *
-     * El orden es el del catalogo de modulos: primero los nucleos y
-     * despues los opcionales.
+     * El detalle muestra **todos** los modulos del catalogo, no solo los
+     * habilitados: los de nucleo aparecen como siempre habilitados y los
+     * opcionales con el estado que tiene el conjunto.
      *
      * @return list<array<string, mixed>>
      */
-    private function modules(ResidentialComplex $complex): array
+    private function moduleCatalog(ResidentialComplex $complex): array
     {
-        $order = array_flip(array_map(
-            fn (ComplexModule $module): string => $module->value,
-            ComplexModule::cases()
-        ));
-
-        return $complex->modules()
-            ->enabled()
+        $states = $complex->modules()
             ->get()
-            ->sortBy(fn ($module): int => $order[$module->module_key->value] ?? 0)
-            ->map(fn ($module): array => [
-                'key' => $module->module_key->value,
-                'label' => $module->module_key->label(),
-                'description' => $module->module_key->description(),
-                'enabled' => true,
-            ])
-            ->values()
-            ->all();
+            ->keyBy(fn (ResidentialComplexModule $module): string => $module->module_key->value);
+
+        return array_map(
+            fn (ComplexModule $module): array => [
+                'key' => $module->value,
+                'label' => $module->label(),
+                'description' => $module->description(),
+                'enabled' => $module->isCore() || (bool) ($states[$module->value]?->enabled),
+                'core' => $module->isCore(),
+            ],
+            ComplexModule::cases()
+        );
     }
 
     /**

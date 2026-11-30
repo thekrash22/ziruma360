@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
-interface Module {
+// A module of the catalog: every module is listed with its state, and the
+// core ones are always enabled.
+interface CatalogModule {
   key: string;
   label: string;
   description: string;
   enabled: boolean;
+  core: boolean;
 }
 
 interface Role {
@@ -44,7 +48,8 @@ interface PageProps {
     created_at: string | null;
     updated_at: string | null;
   };
-  modules: Module[];
+  modules: CatalogModule[];
+  canManageModules: boolean;
   roles: Role[];
   members: Member[];
   flash?: {
@@ -87,6 +92,18 @@ const formatDate = (dateString: string | null) => {
   });
 };
 
+const enabledModuleCount = computed(() => props.modules.filter((module) => module.enabled).length);
+
+// The state of a module is changed from the detail: the page is reloaded
+// with the new state.
+const toggleModule = (module: CatalogModule) => {
+  router.post(
+    route('complexes.modules.toggle', [props.complex.uuid, module.key]),
+    { enabled: module.enabled ? 0 : 1 },
+    { preserveScroll: true }
+  );
+};
+
 const selectComplex = () => {
   router.post(
     route('complexes.select', props.complex.uuid),
@@ -103,6 +120,16 @@ const selectComplex = () => {
     <!-- Flash Messages -->
     <div v-if="props.flash?.success" class="mb-4 rounded-lg bg-green-50 p-4 text-sm text-green-700 dark:bg-green-900/30 dark:text-green-400">
       {{ props.flash.success }}
+    </div>
+
+    <!-- Errors: a rejected action has to be visible, not silent -->
+    <div
+      v-if="Object.keys(page.props.errors ?? {}).length > 0"
+      class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400"
+    >
+      <p v-for="(messages, field) in page.props.errors" :key="field">
+        {{ Array.isArray(messages) ? messages.join(' ') : messages }}
+      </p>
     </div>
 
     <!-- Header -->
@@ -191,12 +218,15 @@ const selectComplex = () => {
       </div>
 
       <div class="lg:col-span-2 space-y-6">
-        <!-- Modulos habilitados -->
+        <!-- Modulos del catalogo con su estado -->
         <div class="rounded-sm border border-stroke bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <div class="flex items-center justify-between border-b border-gray-200 p-4 dark:border-gray-800">
             <h3 class="text-sm font-medium text-gray-800 dark:text-white">
-              Módulos habilitados
+              Módulos
             </h3>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              {{ enabledModuleCount }} de {{ props.modules.length }} habilitados
+            </span>
           </div>
           <div class="p-4">
             <div v-if="props.modules.length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -207,15 +237,38 @@ const selectComplex = () => {
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-sm font-medium text-gray-800 dark:text-white">{{ module.label }}</span>
-                  <span class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900 dark:text-green-300">
-                    Habilitado
+                  <span
+                    :class="[
+                      'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                      module.enabled
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
+                        : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+                    ]"
+                  >
+                    {{ module.enabled ? 'Habilitado' : 'Deshabilitado' }}
                   </span>
                 </div>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ module.description }}</p>
+                <div class="mt-3 flex items-center justify-between gap-2">
+                  <span v-if="module.core" class="text-xs text-gray-500 dark:text-gray-400">
+                    Módulo de núcleo: siempre habilitado.
+                  </span>
+                  <span v-else-if="!props.canManageModules" class="text-xs text-gray-500 dark:text-gray-400">
+                    Módulo opcional.
+                  </span>
+                  <button
+                    v-else
+                    type="button"
+                    class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                    @click="toggleModule(module)"
+                  >
+                    {{ module.enabled ? 'Deshabilitar' : 'Habilitar' }}
+                  </button>
+                </div>
               </div>
             </div>
             <p v-else class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-              No hay módulos habilitados en este conjunto.
+              El catálogo no tiene módulos.
             </p>
           </div>
         </div>

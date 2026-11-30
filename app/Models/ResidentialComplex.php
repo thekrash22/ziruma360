@@ -276,9 +276,18 @@ class ResidentialComplex extends Model
 
     /**
      * Disable a module.
+     *
+     * A core module is always enabled: the invariant is kept here, not only
+     * in the route, so the stored state and the detail cannot diverge.
+     *
+     * @throws \LogicException when the module is a core one
      */
     public function disableModule(ComplexModule $module): void
     {
+        if ($module->isCore()) {
+            throw new \LogicException('A core module is always enabled: it cannot be disabled.');
+        }
+
         $this->modules()
             ->byModule($module->value)
             ->update(['enabled' => false]);
