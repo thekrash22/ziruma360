@@ -700,6 +700,21 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
             'residential_complex_id' => $complex->id,
             'code' => 'T2',
         ]);
+
+        // Y el tope del **texto** tambien cuenta: sin el, un texto enorme
+        // entraria entero en una sola fila.
+        $response = $this->actingAs($member)->post('/apartment-types', [
+            'code' => 'T3',
+            'name' => 'Tipologia',
+            'features' => str_repeat('a', 5000),
+        ]);
+
+        $this->assertContains($response->status(), [302, 422]);
+
+        $this->assertDatabaseMissing('apartment_types', [
+            'residential_complex_id' => $complex->id,
+            'code' => 'T3',
+        ]);
     }
 
     public function test_editing_a_type_keeps_its_nested_features(): void
@@ -741,11 +756,15 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
         $complex = $this->makeComplex('Torres');
         $member = $this->makeMemberWithPermissions($complex, ['building.view']);
         $this->makeType($complex, '0', 'Tipologia cero');
+        $this->makeType($complex, 'OTRA', 'Otra tipologia');
         ComplexContext::setCurrentComplexId($complex->id);
 
         $response = $this->actingAs($member)->get('/apartment-types?search=0');
 
         $response->assertOk();
+        // El filtro se aplica de verdad: con dos tipologias en el conjunto, la
+        // busqueda devuelve **solo** la que su codigo es "0" (un filtro
+        // ignorado devolveria las dos).
         $response->assertInertia(fn (AssertableInertia $page) => $page
             ->has('apartmentTypes.data', 1)
             ->where('apartmentTypes.data.0.code', '0')

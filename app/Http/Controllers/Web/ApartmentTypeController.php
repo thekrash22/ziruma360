@@ -74,14 +74,20 @@ class ApartmentTypeController extends Controller
     {
         $this->authorizeViewAny($request);
 
+        // El filtro se aplica con una comparacion explicita (`!== null`), no
+        // con la verdadiness de `when()`: el texto "0" es **falsy** en PHP, y
+        // un codigo valido puede ser "0".
+        $search = $this->filterText($request->query('search'));
+        $status = $this->filterText($request->query('status'));
+
         $apartmentTypes = ApartmentType::query()
-            ->when($this->filterText($request->query('search')), function ($query, $search) {
+            ->when($search !== null, function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('name', 'like', "%{$search}%")
                         ->orWhere('code', 'like', "%{$search}%");
                 });
             })
-            ->when($this->filterText($request->query('status')), function ($query, $status) {
+            ->when($status !== null, function ($query) use ($status) {
                 $query->where('status', $status);
             })
             ->orderBy('code')
