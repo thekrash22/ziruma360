@@ -827,6 +827,35 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
         $this->assertDatabaseMissing('apartment_types', ['residential_complex_id' => $other->id]);
     }
 
+    public function test_editing_a_type_keeps_the_type_of_its_features(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $type = $this->makeType($complex, 'T1', 'Tipologia', [
+            'features' => ['codigo' => '001', 'activo' => 'true', 'nulo' => null, 'numero' => 5, 'booleano' => true],
+        ]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // La pantalla escribe cada valor como JSON: al guardar, el tipo se
+        // conserva (el texto "001" no vuelve como numero 1, ni "true" como
+        // booleano, ni el null como la palabra "null").
+        $response = $this->actingAs($member)->put("/apartment-types/{$type->uuid}", [
+            'code' => 'T1',
+            'name' => 'Tipologia',
+            'features' => "codigo: \"001\"\nactivo: \"true\"\nnulo: null\nnumero: 5\nbooleano: true",
+        ]);
+
+        $response->assertRedirect();
+
+        $this->assertSame([
+            'codigo' => '001',
+            'activo' => 'true',
+            'nulo' => null,
+            'numero' => 5,
+            'booleano' => true,
+        ], $type->fresh()->features);
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();

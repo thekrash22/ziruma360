@@ -525,7 +525,7 @@ class ApartmentTypeController extends Controller
                 continue;
             }
 
-            if (preg_match('/^([^:]+):\s*(.*)$/', $raw, $matches)) {
+            if (preg_match('/^([^:]+):\s*(.*)$/', $raw, $matches) && ! str_starts_with($raw, '{') && ! str_starts_with($raw, '[')) {
                 $lines[] = [
                     'map' => true,
                     'key' => trim($matches[1]),
@@ -557,23 +557,18 @@ class ApartmentTypeController extends Controller
      */
     protected function castFeatureValue(string $value): mixed
     {
-        // Un valor que es JSON (un objeto, una lista o un texto con
-        // comillas) conserva su estructura: la pantalla lo escribe con
-        // `JSON.stringify` y aqui se vuelve a leer, de modo que editar una
-        // tipologia no deforma sus caracteristicas.
-        if (str_starts_with($value, '{') || str_starts_with($value, '[') || str_starts_with($value, '"')) {
-            $decoded = json_decode($value, true);
+        // El texto llega como **JSON** (la pantalla escribe cada valor con
+        // `JSON.stringify`): al leerlo como JSON se conserva el tipo, de
+        // modo que el texto "001" sigue siendo el texto "001" y no el
+        // numero 1, y "true" no se vuelve un booleano. Un texto que no es
+        // JSON se guarda tal cual (es lo que escribe una persona a mano).
+        $decoded = json_decode($value, true);
 
-            if (is_array($decoded) || is_string($decoded)) {
-                return $decoded;
-            }
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return $decoded;
         }
 
-        return match (strtolower($value)) {
-            'true' => true,
-            'false' => false,
-            default => is_numeric($value) ? $value + 0 : $value,
-        };
+        return $value;
     }
 
     /**
