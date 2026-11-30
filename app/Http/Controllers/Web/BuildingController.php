@@ -7,6 +7,7 @@ use App\Enums\BuildingType;
 use App\Http\Controllers\Controller;
 use App\Models\Building;
 use App\Models\BuildingFloor;
+use App\Models\User;
 use App\Policies\BuildingPolicy;
 use App\Services\ComplexContext;
 use Illuminate\Http\RedirectResponse;
@@ -216,6 +217,12 @@ class BuildingController extends Controller
      *
      * La edicion exige `building.edit` (spec S124): sin el permiso el
      * edificio queda como estaba.
+     *
+     * Cambiar el **estado** del edificio es una desactivacion (o una
+     * reactivacion) y por eso exige su propia puerta, `building.delete`
+     * (spec S124): de lo contrario la puerta de desactivar se esquivaria
+     * escribiendo `status` por el `PUT` (hallazgo `R1-building-edit-status-bypass`
+     * de la ronda nativa).
      */
     public function update(Request $request, Building $building): RedirectResponse
     {
@@ -238,6 +245,8 @@ class BuildingController extends Controller
             'status' => 'string',
             'metadata' => 'nullable|array',
         ]);
+
+        $this->authorizeStatusChange($user, $building, $validated);
 
         // Validate elevator constraint
         if ($validated['has_elevators'] ?? false) {
@@ -400,6 +409,29 @@ class BuildingController extends Controller
             $this->policy()->create($user, $this->complexId()),
             403,
             'No tienes permiso para crear edificios en este conjunto.'
+        );
+    }
+
+    /**
+     * Cambiar el estado del edificio exige la puerta de desactivar.
+     *
+     * Sin ella, `building.edit` alcanza para desactivar el edificio
+     * escribiendo `status` en la edicion, y la puerta de `destroy` no seria
+     * una puerta: el permiso decide, y el permiso de desactivar es el de
+     * desactivar (spec S124).
+     */
+    protected function authorizeStatusChange(User $user, Building $building, array $validated): void
+    {
+        $status = $validated['status'] ?? null;
+
+        if ($status === null || $status === $building->status->value) {
+            return;
+        }
+
+        abort_unless(
+            $this->policy()->disable($user, $building),
+            403,
+            'No tienes permiso para cambiar el estado de este edificio.'
         );
     }
 }

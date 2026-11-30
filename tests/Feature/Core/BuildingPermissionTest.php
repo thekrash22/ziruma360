@@ -485,6 +485,67 @@ class BuildingPermissionTest extends CoreTestCase
      * Miembro activo con un rol propio del conjunto que concede solo las
      * claves indicadas (ninguna, si la lista esta vacia).
      */
+    // ==================== La puerta de desactivar no se esquiva editando ====================
+
+    public function test_a_member_with_the_edit_permission_cannot_deactivate_a_building_by_editing_it(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->put("/buildings/{$building->uuid}", [
+            'name' => 'Torre A',
+            'code' => 'A',
+            'building_type' => 'tower',
+            'status' => 'inactive',
+        ]);
+
+        $response->assertForbidden();
+
+        // The building is still there, with the state it had.
+        $this->assertSame('active', $building->fresh()->status->value);
+    }
+
+    public function test_a_member_with_the_delete_permission_can_deactivate_a_building_by_editing_it(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit', 'building.delete']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->put("/buildings/{$building->uuid}", [
+            'name' => 'Torre A',
+            'code' => 'A',
+            'building_type' => 'tower',
+            'status' => 'inactive',
+        ]);
+
+        $response->assertRedirect();
+
+        $this->assertSame('inactive', $building->fresh()->status->value);
+    }
+
+    public function test_editing_a_building_without_changing_its_state_does_not_ask_for_the_delete_permission(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->put("/buildings/{$building->uuid}", [
+            'name' => 'Torre B',
+            'code' => 'A',
+            'building_type' => 'tower',
+            'status' => 'active',
+        ]);
+
+        $response->assertRedirect();
+
+        $this->assertSame('Torre B', $building->fresh()->name);
+        $this->assertSame('active', $building->fresh()->status->value);
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();
