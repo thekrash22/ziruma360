@@ -269,6 +269,16 @@ FK compuestas de mismo conjunto, CHECKs de dominio y vigencia, y `ON DELETE NO A
 - Decisiones propias del padre (T22c): la `key` del rol propio es **inmutable** y no puede coincidir con la de un rol del catálogo (para que la asignacion por clave siga siendo inequivoca); el `name` es unico por conjunto; los permisos salen del catálogo cerrado (`ComplexPermission`) y una clave desconocida se rechaza con 422; la escritura la exige `complex.manage_members` (no hacen falta claves nuevas); no hay `DELETE`: un rol se **desactiva** (`is_active`) y deja de conceder permisos de inmediato, conservando su traza y sus asignaciones
 - Riesgo: item 2 (privilegios: `complex.manage_members` pasa a ser operable y cambia el alcance de los roles) e item 3 (contrato: nueva superficie HTTP) -> verificacion independiente obligatoria
 
+## T33: Puertas de la estructura fisica (edificios y pisos)
+- Estado: en curso (abierta en L93 del feature doc con las specs S124-S127)
+- Specs: S124-S127
+- Prioridad: Alta
+- Rama: `feat/building-permissions`, desde `stg` (`7d01ecb`)
+- Alcance: (1) S124: `BuildingPolicy` que decide con `PermissionService::has()` y el permiso del catalogo (`building.view`, `building.create`, `building.edit`, `building.delete`), con la puerta exigida **en el servidor** (403 sin permiso) en las ocho rutas web de edificios; (2) S125: la generacion asistida de pisos exige `floor.create` y la ficha del edificio solo muestra sus pisos con `floor.view`; (3) S126: el aislamiento no se mueve (un edificio de otro conjunto sigue 404, la policy no concede nada sin conjunto resuelto); (4) S127: el administrador de conjunto y la plataforma conservan todas las puertas, y porteria/propietario/residente (con `building.view`) siguen viendo el listado y la ficha
+- Decisiones del padre: la puerta se aplica en el servidor y responde 403 (nunca una vista vacia); la policy sigue el patron de `PropertyUnitPolicy` (`PermissionService::has` con el conjunto del recurso); la lectura exige `building.view`
+- Fuera de la unidad: superficie HTTP de pisos, tipologias, apartamentos, anexos, areas comunes, uso exclusivo y parqueaderos (T24); las claves `floor.edit` y `floor.delete` (sin superficie que gatear); la API de edificios (path reservado en `routes/api.php:46`); las claves `stay.*`, `access.*` y `parking.assign` (modulo de rentas cortas, §9)
+- Riesgo: item 2 (permisos y guards: la unidad cambia que puede hacer quien) -> verificacion independiente obligatoria y ronda nativa
+
 ## T25-T30: Programa de deudas del core
 - Estado: **cerradas**. Los seis PR (#32 a #37) fueron mergeados en `stg` el 2026-11-30; el merge final es `c9d405a`. El registro del merge esta en L91 del feature doc y en L15 del doc del programa.
 - Specs: S105-S116 (viven en `odd/tasks/ziruma360-core-deudas.md`, con su espejo `odd/ziruma360-core-deudas/tasks.md`)
