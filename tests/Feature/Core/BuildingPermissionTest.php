@@ -652,6 +652,24 @@ class BuildingPermissionTest extends CoreTestCase
         $this->assertFalse(app(BuildingPolicy::class)->disable($admin, $foreign));
     }
 
+    public function test_a_member_without_the_edit_permission_gets_403_even_with_an_invalid_payload(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // The door comes before the validation: the permission decides, not
+        // the shape of the payload.
+        $response = $this->actingAs($member)->put("/buildings/{$building->uuid}", [
+            'code' => 'A',
+        ]);
+
+        $response->assertForbidden();
+
+        $this->assertSame('Torre A', $building->fresh()->name);
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();

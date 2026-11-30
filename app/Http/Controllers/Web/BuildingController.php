@@ -245,6 +245,15 @@ class BuildingController extends Controller
     {
         $user = $request->user();
 
+        // La puerta va **antes** de la validacion: un actor sin
+        // `building.edit` recibe 403 aunque mande un payload invalido (la
+        // validacion no puede responder primero: quien decide es el permiso).
+        abort_unless(
+            $this->policy()->update($user, $building),
+            403,
+            'No tienes permiso para editar este edificio.'
+        );
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:50',
