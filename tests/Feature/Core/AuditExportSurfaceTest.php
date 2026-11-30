@@ -24,6 +24,10 @@ use Illuminate\Support\Facades\DB;
  * - The export is bounded to ten thousand rows: a bigger set answers 422 and
  *   explains that the filters have to be narrowed.
  * - The actor is exposed by id and name, never by email.
+ * - The file publishes a summary of the change (the names of the
+ *   attributes), never the values of the snapshot (specs S121 and S122).
+ * - The read surface (the JSON endpoint) still publishes the whole diff
+ *   (spec S123).
  */
 class AuditExportSurfaceTest extends CoreTestCase
 {
@@ -66,8 +70,7 @@ class AuditExportSurfaceTest extends CoreTestCase
             'correlation_id',
             'actor_id',
             'actor_name',
-            'before_data',
-            'after_data',
+            'changes',
         ], $rows[0]);
 
         $person = $this->rowOf($rows, 'App\Models\Person');
@@ -78,8 +81,176 @@ class AuditExportSurfaceTest extends CoreTestCase
         $this->assertSame('corr-1', $person[5]);
         $this->assertSame((string) $admin->id, $person[6]);
         $this->assertSame($admin->name, $person[7]);
-        $this->assertSame(['full_name' => 'Ana'], json_decode($person[8], true));
-        $this->assertSame(['full_name' => 'Ana Ruiz'], json_decode($person[9], true));
+
+        // The snapshot column is a summary: it names the attributes that
+        // changed, it does not publish their values.
+        $this->assertSame(['full_name'], json_decode($person[8], true));
+    }
+
+    public function test_the_export_does_not_publish_the_values_of_the_snapshot(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $this->makeAuditLog($complex, [
+            'actor_user_id' => $admin->id,
+            'action' => 'updated',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => '42',
+            'before_data' => ['full_name' => 'VALOR-MARCADOR-ANTES'],
+            'after_data' => [
+                'full_name' => 'VALOR-MARCADOR-DESPUES',
+                'document_number' => 'DOCUMENTO-MARCADOR',
+            ],
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        $content = (string) $response->getContent();
+
+        // No value of the snapshot leaves the system in the file.
+        $this->assertStringNotContainsString('VALOR-MARCADOR-ANTES', $content);
+        $this->assertStringNotContainsString('VALOR-MARCADOR-DESPUES', $content);
+        $this->assertStringNotContainsString('DOCUMENTO-MARCADOR', $content);
+
+        $rows = $this->csvRows($content);
+        $person = $this->rowOf($rows, 'App\Models\Person');
+
+        $this->assertNotNull($person);
+
+        // The summary names the attributes of the change.
+        $this->assertSame(
+            ['document_number', 'full_name'],
+            json_decode($person[8], true)
+        );
+    }
+
+    public function test_the_summary_of_the_export_depends_on_the_action(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        // A creation: the summary names every attribute of the record.
+        $this->makeAuditLog($complex, [
+            'action' => 'created',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => 'created-1',
+            'before_data' => null,
+            'after_data' => ['full_name' => 'Ana', 'phone' => '300'],
+        ]);
+
+        // An update: the summary names the attributes that changed, not
+        // every attribute of the record.
+        $this->makeAuditLog($complex, [
+            'action' => 'updated',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => 'updated-1',
+            'before_data' => ['full_name' => 'Ana', 'phone' => '300'],
+            'after_data' => ['full_name' => 'Ana Ruiz'],
+        ]);
+
+        // A deletion: the summary names the attributes of the record that
+        // was deleted.
+        $this->makeAuditLog($complex, [
+            'action' => 'deleted',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => 'deleted-1',
+            'before_data' => ['full_name' => 'Ana', 'document_number' => '111'],
+            'after_data' => null,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        $rows = $this->csvRows((string) $response->getContent());
+
+        $created = $this->rowWithEntityId($rows, 'created-1');
+        $updated = $this->rowWithEntityId($rows, 'updated-1');
+        $deleted = $this->rowWithEntityId($rows, 'deleted-1');
+
+        $this->assertNotNull($created);
+        $this->assertNotNull($updated);
+        $this->assertNotNull($deleted);
+
+        $this->assertSame(['full_name', 'phone'], json_decode($created[8], true));
+        $this->assertSame(['full_name'], json_decode($updated[8], true));
+        $this->assertSame(['document_number', 'full_name'], json_decode($deleted[8], true));
+    }
+
+    public function test_the_summary_cell_of_the_export_is_neutralized_against_the_formulas(): void
+    {
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $this->makeAuditLog($complex, [
+            'action' => 'updated',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => '42',
+            'before_data' => ['=cmd|calc' => 'VALOR-MARCADOR'],
+            'after_data' => ['=cmd|calc' => 'VALOR-MARCADOR'],
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/api/v1/core/audit-logs/export')
+            ->assertOk();
+
+        $rows = $this->csvRows((string) $response->getContent());
+
+        $person = $this->rowOf($rows, 'App\Models\Person');
+
+        $this->assertNotNull($person);
+
+        // The summary cell is neutralized like every other cell of the
+        // file: a spreadsheet never reads it as a formula.
+        $this->assertStringStartsNotWith(
+            '=',
+            $person[8],
+            'The summary cell of the file cannot start with the sign of a formula.'
+        );
+
+        $this->assertStringNotContainsString('VALOR-MARCADOR', (string) $response->getContent());
+    }
+
+    public function test_the_read_surface_still_publishes_the_whole_diff(): void
+    {
+        // The summary is a decision of the downloadable file (S121): the
+        // read surface keeps the whole diff (S123).
+        $complex = $this->makeComplex('Torres');
+
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $this->makeAuditLog($complex, [
+            'actor_user_id' => $admin->id,
+            'action' => 'updated',
+            'entity_type' => 'App\Models\Person',
+            'entity_id' => '42',
+            'before_data' => ['full_name' => 'Ana'],
+            'after_data' => ['full_name' => 'Ana Ruiz'],
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson('/api/v1/core/audit-logs')
+            ->assertOk();
+
+        $row = null;
+
+        foreach ($response->json('data') as $record) {
+            if (($record['entity_id'] ?? null) === '42') {
+                $row = $record;
+
+                break;
+            }
+        }
+
+        $this->assertIsArray($row);
+        $this->assertSame(['full_name' => 'Ana'], $row['before_data']);
+        $this->assertSame(['full_name' => 'Ana Ruiz'], $row['after_data']);
     }
 
     public function test_the_export_only_holds_the_trail_of_the_active_complex(): void
@@ -464,6 +635,30 @@ class AuditExportSurfaceTest extends CoreTestCase
 
         foreach (array_slice($rows, 1) as $row) {
             if (($row[$typeIndex] ?? null) === $entityType) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The row of one entity id of a CSV document.
+     *
+     * @param  list<list<string>>  $rows
+     * @return list<string>|null
+     */
+    protected function rowWithEntityId(array $rows, string $entityId): ?array
+    {
+        $header = $rows[0] ?? [];
+        $idIndex = array_search('entity_id', $header, true);
+
+        if ($idIndex === false) {
+            return null;
+        }
+
+        foreach (array_slice($rows, 1) as $row) {
+            if (($row[$idIndex] ?? null) === $entityId) {
                 return $row;
             }
         }
