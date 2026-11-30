@@ -7,6 +7,7 @@ use App\Http\Requests\Core\IndexAuditLogRequest;
 use App\Http\Resources\AuditLogResource;
 use App\Models\AuditLog;
 use App\Services\AuditTrail;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,8 +16,13 @@ use Inertia\Response;
  * Audit trail of the complex in the web UI (specs S102 and S103).
  *
  * The screen is `/auditoria` and it is read only: it lists the trail of the
- * active complex with the same filters the API exposes (action, entity and
- * date range) and shows the diff of every record.
+ * active complex with the same filters the API exposes (action, entity,
+ * actor and date range) and shows the diff of every record.
+ *
+ * The screen offers the export of the filtered trail as a CSV file
+ * (`/auditoria/export`): the file holds what the screen shows, with the
+ * same filters applied. The export is bounded to ten thousand rows: a bigger
+ * set answers 422 and asks for narrower filters.
  *
  * The door is `complex.view_audit` inside the active complex: without it
  * the answer is 403, never an empty screen. The trail is filtered
@@ -45,6 +51,7 @@ class AuditLogController extends Controller
             $request->entityId(),
             $request->fromDate(),
             $request->toDate(),
+            $request->actorUserId(),
         )
             ->with('actor')
             ->paginate($request->perPage())
@@ -67,11 +74,47 @@ class AuditLogController extends Controller
                 'action' => $request->action(),
                 'entity_type' => $request->entityType(),
                 'entity_id' => $request->entityId(),
+                'actor_user_id' => $request->actorUserId(),
                 'from' => $request->validated('from'),
                 'to' => $request->validated('to'),
             ],
             'actions' => AuditTrail::actions(),
             'entityTypes' => AuditTrail::entityTypes($complexId),
+            'actors' => AuditTrail::actors($complexId),
+        ]);
+    }
+
+    /**
+     * The trail of the active complex as a CSV file (S109).
+     *
+     * The file holds the filtered trail: the same filters as the screen,
+     * the actor included. It is bounded to ten thousand rows: a bigger set
+     * answers 422 and asks for narrower filters, so a truncated file is
+     * never delivered in silence.
+     */
+    public function export(IndexAuditLogRequest $request): HttpResponse
+    {
+        $complexId = (int) $request->attributes->get('complex_id');
+
+        abort_unless(
+            Gate::allows('viewAny', [AuditLog::class, $complexId]),
+            403,
+            'No tienes permiso para consultar la auditoría del conjunto.'
+        );
+
+        $csv = AuditTrail::export(
+            $complexId,
+            $request->action(),
+            $request->entityType(),
+            $request->entityId(),
+            $request->fromDate(),
+            $request->toDate(),
+            $request->actorUserId(),
+        );
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="auditoria-'.$complexId.'-'.now()->format('Ymd-His').'.csv"',
         ]);
     }
 }

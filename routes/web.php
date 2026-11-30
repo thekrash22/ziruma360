@@ -118,12 +118,16 @@ Route::middleware('auth')->group(function () {
     | Audit trail of the complex (spec S102).
     |
     | The screen is read only: it lists the trail of the active complex with
-    | the filters of the API (action, entity and date range) and shows the
-    | diff of every record. It requires `complex.view_audit`: without it the
-    | answer is 403, never an empty screen.
+    | the filters of the API (action, entity, actor and date range) and shows
+    | the diff of every record. It requires `complex.view_audit`: without it
+    | the answer is 403, never an empty screen.
+    |
+    | The export (`/auditoria/export`) downloads the filtered trail as a CSV
+    | file (spec S109). It is a read surface: it never changes a trail.
     */
     Route::middleware(ResolveActiveComplex::class)->group(function (): void {
         Route::get('/auditoria', [AuditLogController::class, 'index'])->name('auditoria.index');
+        Route::get('/auditoria/export', [AuditLogController::class, 'export'])->name('auditoria.export');
     });
 });
 

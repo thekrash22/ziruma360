@@ -9,13 +9,20 @@ use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 /**
  * Audit trail of the complex (specs S100 and S101).
  *
- * The surface is `GET /api/v1/core/audit-logs` and it is read only: there is
- * no route to change or delete a trail (RN-C04: the history is not rewritten).
+ * The surface is `GET /api/v1/core/audit-logs` and `GET
+ * /api/v1/core/audit-logs/export` and it is read only: there is no route
+ * to change or delete a trail (RN-C04: the history is not rewritten).
+ *
+ * The export returns the filtered trail of the active complex as a CSV
+ * file. It applies the same filters as the listing (the actor included) and
+ * it is bounded: a set of records bigger than the limit is not written to a
+ * file, the answer explains that the filters have to be narrowed.
  *
  * The trail is filtered explicitly by `residential_complex_id`: the record
  * does not depend on a global scope, so the complex of the listing is
@@ -42,12 +49,43 @@ class AuditLogController extends CoreController
             $request->entityId(),
             $request->fromDate(),
             $request->toDate(),
+            $request->actorUserId(),
         )
             ->with('actor')
             ->paginate($request->perPage())
             ->withQueryString();
 
         return AuditLogResource::collection($logs);
+    }
+
+    /**
+     * The trail of the active complex as a CSV file (S109).
+     *
+     * The file holds the filtered trail: the same filters as the listing,
+     * the actor included. It is bounded to ten thousand rows: a bigger set
+     * answers 422 and asks for narrower filters, so a truncated file is
+     * never delivered in silence.
+     */
+    public function export(IndexAuditLogRequest $request): Response
+    {
+        $complexId = $this->complexId($request);
+
+        $this->authorizeReading($request, $complexId);
+
+        $csv = AuditTrail::export(
+            $complexId,
+            $request->action(),
+            $request->entityType(),
+            $request->entityId(),
+            $request->fromDate(),
+            $request->toDate(),
+            $request->actorUserId(),
+        );
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="audit-logs-'.$complexId.'-'.now()->format('Ymd-His').'.csv"',
+        ]);
     }
 
     /**

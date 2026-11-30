@@ -223,6 +223,10 @@ Route::prefix('v1/core')
         Route::get('audit-logs', [AuditLogController::class, 'index'])
             ->name('api.core.audit-logs.index');
 
+        // Export of the trail (S109): the filtered trail as a CSV file.
+        Route::get('audit-logs/export', [AuditLogController::class, 'export'])
+            ->name('api.core.audit-logs.export');
+
         Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])
             ->whereNumber('auditLog')
             ->name('api.core.audit-logs.show');

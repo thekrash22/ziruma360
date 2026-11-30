@@ -23,8 +23,8 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | --- | --- | --- | --- |
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
 | T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
-| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
-| T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
 
@@ -92,3 +92,40 @@ Criterios de aceptacion:
 - La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
 
 Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. La verificacion del filtro por actor tiene que comprobar que un actor de otro conjunto no se ofrece como filtro y que filtrar por un actor sin trazas devuelve una lista vacia (no un 403 ni un error).
+
+**L8.** T27 (S109), implementacion y evidencia. La superficie de lectura ofrece filtro por actor y exporta la trail filtrada a un archivo.
+
+- **Filtro por actor:** `AuditTrail::query()` y `recent()` aceptan `?int $actorUserId` y filtran por `actor_user_id` **encima** del filtro explicito por `residential_complex_id` (sin global scope). La lista de actores (`AuditTrail::actors()`) sale de la trail del **conjunto activo** (ids distintos de esa trail + el nombre del usuario), nunca de una lista hardcodeada ni de todos los usuarios del sistema. Un actor sin trazas o con un id inexistente devuelve una lista vacia (no 403 ni error): el filtro no se valida contra la trail.
+- **Export:** `AuditTrail::export()` arma el CSV (cabecera + filas) con las columnas del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, `actor_id`, `actor_name`, `before_data`, `after_data`). El actor se expone por id y nombre, **nunca por correo** (mismo criterio que `AuditLogResource`). Rutas: `GET /api/v1/core/audit-logs/export` (declarada antes de `{auditLog}`) y `GET /auditoria/export` (web, con `auth` + `ResolveActiveComplex`). La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
+- **Tope de 10.000 filas:** el conjunto filtrado que supera el tope responde **422** con un mensaje que pide acotar los filtros (API y web por igual). Nunca se entrega un CSV truncado en silencio. 10.001 filas -> 422; exactamente 10.000 -> 200 con 10.001 lineas (cabecera + 10.000).
+- **Correccion de la ronda nativa (CRITICAL, `R2-export-count-fetch-race` y `R3-001`):** el export hacia `count()` y despues traia las filas con `limit(EXPORT_LIMIT)`: una escritura concurrente entre ambos pasos podia dejar un archivo truncado en silencio, contradiciendo la garantia de no truncar. Ahora la comprobacion del tope y la lectura de las filas son **la misma sentencia**: se piden `EXPORT_LIMIT + 1` filas y, si llega esa fila de mas, la respuesta es el rechazo. RED observado (con el codigo viejo, el export hacia **2** consultas sobre `audit_logs`); `test_the_export_checks_the_limit_with_the_same_statement_that_reads_the_rows` lo fija. El mensaje del tope se construye desde `EXPORT_LIMIT` (hallazgo `R2-export-limit-message-duplication` atendido).
+- **Hallazgo informativo que queda abierto:** `R2-service-http-abort` (WARNING): el servicio de dominio lanza el `abort(422)` de HTTP. Es correcto para las superficies HTTP de hoy, pero ensucia el contrato del servicio; queda como trabajo posterior (no se mezclo con la correccion).
+- **Evidencia:** focal del export **OK (25 tests, 57 assertions)**; suite completa verificada por el padre: **773 tests / 2586 assertions, OK** (base previa 745); Pint PASS (264 archivos); `vue-tsc --noEmit` sin errores. Ronda nativa del work unit: lineage `review-b78746e1875c917e` (base `b8ceb52`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada. Verificacion independiente: subagente `jd-judge-a`, task `mx0sk4oa-7-9ebe`.
+- **Nota de proceso:** un `git add -A` del padre commiteo los tests de T27 a medio escribir dentro de un commit documental; la rama `feat/audit-export` (local) se reescribio para que ese commit lleve solo su contenido documental.
+
+**L9b.** Revision adversarial de T27 (`jd-judge-a`, task `mx0sk4oa-7-9ebe`): veredictos por criterio (a)-(l) en mayoria PASS, sin hallazgos bloqueantes, pero con dos cosas reales y una de proceso.
+
+- **`JD-A-001` (WARNING) — inyeccion de formula en el CSV:** una celda que empieza por `=`, `+`, `-` o `@` se ejecuta cuando la hoja de calculo abre el archivo. El riesgo real son las celdas **crudas** del archivo (el nombre del actor y el `correlation_id`), no el JSON de los snapshots (la celda empieza por `{` y la hoja la lee como texto). El export neutraliza ahora toda celda que empiece por esos signos (y por tabulador o retorno de carro) con una comilla inicial. RED observado: con el codigo viejo, la celda del actor era `=cmd|'/c calc'!A1` tal cual.
+- **`JD-A-003` (SUGGESTION) — el enlace de export usaba los filtros pendientes:** el archivo podia no coincidir con la tabla (si se editaba un filtro sin pulsar "Filtrar"). El enlace se construye ahora con los filtros **aplicados** (`props.filters`), que son los de la tabla.
+- **`JD-A-004` (SUGGESTION) — el CSV no llevaba el id de la traza:** una fila no se podia volver a enlazar con su registro. El CSV lleva ahora la columna `id` (la primera), que es tambien la primera del listado. Los tests que leian el CSV por posicion ahora leen por **nombre de columna**, para que el orden de las columnas no los rompa.
+- **`JD-A-002` (SUGGESTION) — el archivo publica en claro los datos personales que la trail no marca como sensibles** (correo, telefono, fecha de nacimiento de una persona). No es una regresion de T27: la API y la pantalla exponen exactamente lo mismo (`AuditLogResource`), y la trail define que es sensible (spec §1.6). Queda anotado como decision pendiente **D-11**: si el spec quiere que el archivo descargable reduzca los snapshots a un resumen, hay que decidirlo explicitamente.
+- **`JD-A-005` (SUGGESTION) — la web responde 302 (no 422) a un actor no numerico y respeta un `Referer` externo.** No es una regresion de T27: el filtro preexistente `action` se comporta igual (es el comportamiento por defecto de Laravel en formularios web). Queda anotado como trabajo previo al programa, no como deuda de T27.
+- **`JD-A-006` (SUGGESTION) — conteo de filas:** el helper de las pruebas usa `fgetcsv` sobre un stream (un parser de verdad), asi que los saltos de linea embebidos en un snapshot no rompen el conteo.
+- **`JD-A-007` (WARNING) — error del padre:** un `git add -A` mio se llevo el archivo temporal del revisor a un commit (el mismo error que el ya registrado en L8). La baja quedo preparada en el indice y se commiteo aparte (`c210554`), sin tocar el trabajo del revisor.
+
+Evidencia tras los arreglos: focal del export **OK (28 tests, 164 assertions)**; suite completa verificada por el padre: **776 tests / 2638 assertions, OK**; Pint PASS (264 archivos); `vue-tsc --noEmit` sin errores.
+
+**L9.** T28 (S110), alcance y criterios de aceptacion. Decision del usuario: "Habilitar modulos y limpiar el menu": en el detalle del conjunto se habilitan y deshabilitan modulos, el detalle muestra todos los modulos con su estado, y el panel lateral no anuncia areas que no existen. **No se construyen pantallas nuevas.**
+
+Estado actual (leido): `ComplexController::modules()` devuelve solo los modulos **habilitados** (`->enabled()->get()`), la tarjeta del detalle se titula "Modulos habilitados", y `resources/js/Components/Sidebar.vue:84` tiene una seccion "Proximamente" con entradas sin ruta (Areas Comunes, Propietarios, Rentas Cortas). El catalogo es `App\Enums\ComplexModule` (6 modulos: `core.structure` y `core.people` son **nucleo**, los otros 4 son opcionales). La tabla `residential_complex_modules` tiene `residential_complex_id`, `module_key`, `enabled` y un unico `(residential_complex_id, module_key)`.
+
+Criterios de aceptacion:
+- El detalle del conjunto muestra **todos** los modulos del catalogo con su estado (habilitado / deshabilitado), no solo los habilitados. Los modulos **nucleo** se muestran como siempre habilitados y no se pueden desactivar.
+- El detalle permite **habilitar y deshabilitar** un modulo opcional: una accion por modulo con la misma puerta de escritura del conjunto (`complex.manage_settings`, la policy `updateSettings` de `ResidentialComplexPolicy`). Sin el permiso: 403. Sin conjunto activo o con un conjunto ajeno: 404.
+- Un `module_key` que no esta en el catalogo no se puede activar ni desactivar: la accion responde 404 (no se inventa un modulo).
+- Si el conjunto no tiene fila para ese modulo, la accion la crea con el estado pedido: el conjunto puede habilitar un modulo que todavia no tiene.
+- El estado del modulo se ve en el detalle despues de la accion (recarga de la pagina).
+- **Menu:** la seccion "Proximamente" del panel lateral desaparece: no anuncia areas que no existen. No se anade ninguna entrada nueva.
+- **Auditoria (decision del padre, pendiente de confirmacion):** el cambio de estado de un modulo **no** se audita. La lista de los siete dominios auditados es cerrada (decision L3 del programa) y `ResidentialComplexModule` no es uno de ellos; el cambio queda registrado en el propio estado del modulo. Se registra como **D-10** (decision pendiente del spec): si el spec quiere que el cambio de politica del conjunto quede auditado, hay que abrir la lista de dominios auditados.
+
+Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
