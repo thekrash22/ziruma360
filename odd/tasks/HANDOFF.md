@@ -5,19 +5,26 @@ completo sin depender de la conversacion anterior.
 
 ## 1. Donde esta el estado
 
-- Rama de integracion: **`stg`** (commit `abbcc2a`; merges de los PR #24 `fix-doc-structure`,
-  #25 `version-spec`, #26 `memberships-fixes` y #27 `handoff-t22c`).
-- Rama de trabajo: **`feat/complex-tenant-root`** (T23), pusheada y esperando el PR manual a `stg`.
+- Rama de integracion: **`stg`** (commit `c9d405a`; merges de los PR #24-#31 y de los seis PR
+  del programa de deudas, #32 a #37). `main` esta **244 commits atras** de `stg`: el promote
+  `stg` -> `main` es una decision del usuario, pendiente.
+- Rama de trabajo: **ninguna**. Las seis ramas del programa de deudas (`fix/audit-debt-integrity`,
+  `fix/audit-debt-cost`, `feat/audit-export`, `feat/complex-modules`, `fix/bootstrap-command`,
+  `fix/membership-roles-debts`) fueron mergeadas, borradas del remoto por el usuario y borradas
+  en local.
 - Arbol limpio. Sin commits sin pushear.
-- Suite completa en verde contra PostgreSQL real: **652 pruebas / 2.034 assertions**
-  (`docker compose exec -T app php artisan test`). Pint limpio sobre 245 archivos.
+- Suite completa en verde contra PostgreSQL real: **809 pruebas / 2.860 assertions**
+  (`docker compose exec -T app php artisan test`). Pint limpio sobre 267 archivos.
 - **Feature doc (el contrato de todos los work units)**: `odd/tasks/ziruma360-core-admin.md`
-  (specs S1-S89, Log L1-L79, tabla de Tasks y de pendientes). Espejo en
+  (specs S1-S104, Log L1-L91, tabla de Tasks y de pendientes). Espejo en
   `odd/ziruma360-core-admin/tasks.md`.
+- **Programa de deudas (T25-T30)**: su propio documento, `odd/tasks/ziruma360-core-deudas.md`
+  (specs S105-S116, Log L1-L15), con espejo en `odd/ziruma360-core-deudas/tasks.md`.
 - **El spec del core ya esta versionado**: `docs/Ziruma360_Core_Administracion_Conjunto.md`
   (antes vivia en `/docs`, fuera del repo). Ojo: el `.gitignore` ignora `/docs/*` y re-incluye
   solo ese archivo; si se agrega otro documento a `docs/`, hay que incluirlo explicitamente.
-- El entorno no tiene `gh`/`hub`/`glab` ni token de API: **los PR se crean a mano** desde
+- El entorno **si** tiene `gh` con sesion activa (`gh pr list`, `gh pr view` funcionan): los PR
+  se pueden inspeccionar desde la linea de comandos. Los PR se siguen creando a mano desde
   `https://github.com/thekrash22/ziruma360/pull/new/<rama>`.
 
 ## 2. Lo que se cerro (todo con verificacion independiente y ronda nativa aprobada)
@@ -30,6 +37,13 @@ completo sin depender de la conversacion anterior.
 | T22b | Vigencia real del permiso (`PermissionService` delega en `ScopedPermission`) y atomicidad de la invitacion | `review-41e69d28d3e3d17f` | PASS 9/9 |
 | T22c | Roles propios del conjunto (RN-C03): `GET/POST/PUT /api/v1/core/roles`, con la `key` inmutable, el `name` unico por conjunto, los permisos del catalogo cerrado y la baja por desactivacion | `review-52865f31707e648b` | PASS 10/10 |
 | T23 | Capa del tenant root: `/api/v1/complexes` (la ruta vieja desaparece sin alias), tres pantallas web de conjuntos, el conjunto activo siempre en la cabecera, el bootstrap por consola y el dashboard con datos reales | `review-28b92ea23e099ffc` + `review-d298105e26709f1d` | PASS 10/10 |
+| T22d | Auditoria (§1.6): `Auditable` en los siete dominios, la superficie de lectura con `complex.view_audit` (API + `/auditoria`) y el filtro por rango de fechas | `review-79eeb5ac81525a95` + `review-ba5104eadda8d972` + `review-e31b00b58d271296` | PASS 9/10 (el punto fallido se corrigio) |
+| T25 | Deuda de T22d: el borrado de un usuario deja traza de sus membresias y asignaciones de rol; aislamiento explicito de `building_floors`, `membership_roles` y `role_permissions` | `review-cc38c73351c6ef5b` + `review-1182de50eb478eae` + `review-dcc092b557c1abe0` | PASS en S105 y S106 |
+| T26 | Deuda de T22d: el coste de la escritura de la auditoria baja (sincrono, medido) y el backfill deja de depender de PostgreSQL | ronda nativa APROBADA | revision adversarial APROBADA |
+| T27 | Deuda de T22d: la traza se exporta a un archivo y se filtra por actor (API y web) | 2 rondas nativas | revision adversarial atendida |
+| T28 | Deuda de T23: los modulos se habilitan desde el detalle del conjunto y el menu deja de anunciar areas inexistentes | 2 rondas nativas | revision adversarial atendida |
+| T29 | Deuda de T23: la salida del comando de bootstrap es saneada y la promocion de una cuenta existente exige confirmacion explicita; `/docs` cerrado como vencido | ronda nativa APROBADA | — |
+| T30 | Deuda de T22a: la invitacion concurrente responde 422. Deuda de T22c: un rol desactivado no es asignable y el duplicado se detecta por SQLSTATE | ronda nativa APROBADA con correccion | — |
 
 Ademas: el feature doc quedo **reparado** (mi resolucion del merge habia perdido los
 encabezados de seccion) y el **spec del core quedo versionado**. T22c sumo la superficie de
@@ -37,44 +51,38 @@ roles del conjunto (`RolePolicy`, `RoleResource`, las dos requests y la migracio
 `is_active`), con la baja por desactivacion: `ScopedPermission` y `MembershipResource`
 filtran el rol inactivo, de modo que deja de conceder permisos de inmediato.
 
-## 3. Proxima unidad: T22d (consulta de auditoria)
+## 3. Proxima unidad: T24 (trabajo de construccion) y las decisiones abiertas
 
-**Alcance: la auditoria (§1.6).** Dos frentes: `complex.view_audit` esta sembrado **sin
-puerta de entrada** (ningun endpoint lo exige todavia), y el trait `Auditable` solo lo usan
-`residential_complexes` y `property_unit_ownerships`, mientras §1.6 exige traza en los
-siete dominios: membresias, roles, politicas, titularidad, ocupantes y estructura fisica.
+**No hay work unit a medio hacer.** El programa de deudas (T25-T30) quedo cerrado y mergeado
+en `stg` (PR #32 a #37). La unica unidad grande que queda del core es **T24**: construir las
+superficies de los dominios que todavia no existen. Son las **22 claves de `ComplexPermission`
+sin puerta operable** (`building.*` 4, `floor.*` 4, `employment.*` 3, `occupancy.*` 2,
+`parking.*` 2, `access.*` 2, `stay.*` 5; las `stay.*` son del modulo de rentas cortas, §9).
+T24 es trabajo de construccion, no una deuda del programa de deudas: define su propio alcance
+y sus specs (`S117` en adelante) en el feature doc.
 
-Decisiones a tomar al abrirla (las del padre, por defecto):
+**Y sigue abierta una decision de producto (heredada de T17):** que roles de la matriz reciben
+el permiso de ver el documento de una persona en claro, y si la ficha completa debe poder
+pedirlo por una peticion expresa. Ningun rol sembrado puede hoy gestionar personas sin ver
+el documento.
 
-1. La puerta de la consulta es la matriz de §1.3: `complex.view_audit` lo exige el
-   administrador del conjunto (no el portero ni el resident).
-2. La traza se extiende con el trait `Auditable` que ya existe (no un mecanismo nuevo):
-   `ResidentialComplexMembership`, `Role` y los dominios que falten.
-3. El alcance de la consulta es el conjunto activo: no hay consulta global entre conjuntos.
-4. TDD con RED observado, suite completa en verde y verificacion independiente obligatoria
-   (`Risk: item 3`: cambia el contrato de superficie y agrega el historico a varios dominios).
+**Programa de las decisiones de auditoria (cerrado, 2026-11-30).** Las dos decisiones anotadas
+se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (specs
+S117-S123): **T31** (D-10, el modulo del conjunto pasa a ser un dominio auditado, la siembra no
+escribe traza y ningun camino de escritura puede esquivarla) y **T32** (D-11, el CSV publica un
+resumen con los nombres de los atributos y ningun valor). Commits `18ebb94`, `a174b7e` y
+`a85a511`; PR #39 (T31, base `stg`) y PR #40 (T32, encadenada sobre el #39).
+**Y una decision de entrega**: `stg` esta **244 commits adelante de `main`** (`main` sigue en
+`2864c2c`, PR #3). El promote de `stg` a `main` lo hace el usuario.
 
-**Specs a escribir**: S90 en adelante, en la seccion `## Specs` del feature doc, mas la fila
-de la tabla de Tasks y la entrada de Log. Leer primero el feature doc hasta `## Log`
-(L78-L79) para no repetir lo ya decidido.
-
-**Deuda que deja T22c** (arranca con esto a la vista): un rol desactivado puede seguir
-asignado a una membresia; no concede nada (lo filtra `ScopedPermission`), pero no hay puerta
-que lo impida.
-
-**Deuda que deja T23** (arranca con esto a la vista):
-
-1. `z360:create-complex` puede promover a plataforma una cuenta **existente** que solo se nombra
-   por correo (`R1-bootstrap-privilege-escalation` de la ronda nativa, refutado pero registrado):
-   el comando da el rol de plataforma a la cuenta que le pidan, exista o no.
-2. El comando imprime el **detalle crudo de la excepcion** ante un fallo de base
-   (`R1-command-secret-disclosure`, informativo): puede filtrar fragmentos de SQL a la consola.
-   Es trabajo posterior, no una correccion de T23.
-3. El conjunto se crea con `address` y `city` **vacios** (las columnas son NOT NULL y el
-   contrato del comando no las pide): editables mientras el conjunto este en `draft`.
-4. No hay pantallas de **politicas** ni de **modulos** (el detalle muestra los modulos ya
-   sembrados, pero no se pueden habilitar ni desactivar).
-5. El panel lateral sigue anunciando "Proximamente" en areas que no existen.
+**Deudas que ya no aplican** (cerradas por el programa de deudas, PR #32 a #37): el rol
+desactivado asignable a una membresia (T30), la deteccion del duplicado por el nombre de la
+tabla (T30), la invitacion concurrente que respondia 500 (T30), la promocion a plataforma sin
+confirmacion explicita (T29), el detalle crudo de la excepcion en la salida del comando (T29),
+las pantallas de modulos y el "Proximamente" del menu (T28), el export y el filtro por actor
+(T27), el coste de la escritura de la auditoria y el backfill dependiente de PostgreSQL (T26),
+el borrado de usuario sin traza y el aislamiento de las tres tablas sin global scope (T25) y
+`/docs` sin versionar (T29, cerrada como vencida).
 
 **Como arrancar el sistema** (para validar la vista con datos reales, no de fabrica):
 
@@ -140,16 +148,30 @@ Es idempotente por `code`: si el conjunto ya existe, no crea nada y devuelve cod
 
 ## 5. Deudas abiertas
 
-- **T22d**: consulta de auditoria (`complex.view_audit` sembrado sin puerta) y extender
-  `Auditable` a los siete dominios de §1.6.
-- Un rol desactivado puede seguir asignado a una membresia: no concede nada (lo filtra
-  `ScopedPermission`), pero no hay puerta que lo impida.
-- `isDuplicatedMembership` (`app/Http/Controllers/Api/Core/MembershipController.php:114`) detecta
-  el duplicado por SQLSTATE **y** por el nombre de la tabla: un `UNIQUE` futuro en esa tabla
-  heredaria el mismo mensaje de "membresia duplicada".
+- **T24 (construccion)**: las 22 claves de `ComplexPermission` sin puerta operable
+  (`building.*`, `floor.*`, `employment.*`, `occupancy.*`, `parking.*`, `access.*`, y las
+  `stay.*` que son del modulo de rentas cortas, §9). Es la unidad grande pendiente del core.
+- **D-10**: **decidido y ejecutado el 2026-11-30**: el cambio de estado de un modulo del conjunto
+  **se audita** (PR #39, rama `feat/audit-module-state`).
+- **D-11**: **decidido y ejecutado el 2026-11-30**: el CSV descargable **reduce los snapshots a un
+  resumen** con los nombres de los atributos, sin publicar valores (PR #40, rama
+  `feat/audit-export-summary`).
+- **Decision de producto heredada de T17**: que roles de la matriz reciben el permiso de ver
+  el documento de una persona en claro, y si la ficha completa debe poder pedirlo por peticion
+  expresa. Ningun rol sembrado puede hoy gestionar personas sin ver el documento.
+- **Deudas heredadas de T9-T16**, registradas en `odd/ziruma360-core-admin/tasks.md`: los siete
+  hallazgos informativos de T16 (ninguno bloqueante), las deudas de T17 (`/api/v1/buildings`
+  sin `auth`, `ComplexContext` como estatico, `down()` inerte), las diferidas de T12, T13, T14
+  y T15 (RN-P01, RN-P12, el vocabulario cerrado de `scope` y `schedule`, entre otras).
+- **RN-P01 y SEG-P01**: diferidas por el spec.
+- **Trabajo posterior anotado en el programa de deudas, no bloqueante**: `R2-service-http-abort`
+  (el servicio de dominio lanza el `abort(422)` de HTTP), `JD-A-005` (la web responde 302 y
+  respeta un `Referer` externo ante un actor no numerico) y la forma del mensaje de S114
+  (`errors.roles.N` en vez de `message` de primer nivel).
 - Los lentes de revision nativa **no tienen modelo por defecto**: hay que asignarlo en la
   configuracion del host. El store del perfil (`~/.pi/gentle-ai/models.json`) y
   `subagents.json` ya quedaron con las cuatro entradas, pero el store del prefijo
   (`install/config/models.json`, que es el que consulta el proveedor) solo tiene el de
-  `review-risk`: con dos o mas lentes el `START` se rechaza con `lenses-invalid`.
+  `review-risk`: con dos o mas lentes el `START` se rechaza con `lenses-invalid`. Es configuracion
+  del host, fuera de este repositorio.
 - El `/docs` ya no esta ignorado, pero solo esta incluido el spec (ver la nota de la seccion 1).

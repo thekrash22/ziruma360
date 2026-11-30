@@ -3,21 +3,21 @@
 Documento vivo (índice). La especificación y el log completo viven en `odd/tasks/ziruma360-core-deudas.md`.
 
 ## Estado
-- **Programa cerrado (T25-T30)**: las 13 deudas accionables y la deuda vencida de `/docs` quedaron resueltas. Los seis PRs estan abiertos contra `stg` (#32 a #37) y esperan el merge del usuario.
-- Rama base del programa: `stg` (`a70636d`)
+- **Programa cerrado (T25-T30)**: las 13 deudas accionables y la deuda vencida de `/docs` quedaron resueltas. Los seis PRs (#32 a #37) fueron **mergeados en `stg`** el 2026-11-30 (merge final `c9d405a`); las ramas de trabajo ya no existen ni en el remoto ni en local.
+- Rama base del programa: `stg` (`a70636d`) → cabeza tras el merge: `stg` (`c9d405a`)
 - Specs: S105-S116
-- Suite completa al cierre: **809 tests / 2860 assertions, OK**; Pint PASS (267 archivos)
-- Decisiones pendientes que quedan anotadas: **D-10** (si el cambio de estado de un modulo debe auditarse) y **D-11** (si el CSV descargable debe reducir los snapshots para no publicar datos personales en claro)
+- Suite completa al cierre: **809 tests / 2860 assertions, OK**; Pint PASS (267 archivos). **Revalidada sobre el `stg` mergeado**: 809 tests / 2860 assertions, OK (106,89 s), PostgreSQL real.
+- Decisiones tomadas por el usuario (2026-11-30, registro L16 del doc del programa) y **ejecutadas** (L17): **D-10** — el cambio de estado de un modulo del conjunto **debe auditarse** (hoy no se audita) y **D-11** — el CSV descargable **reduce los snapshots a un resumen**, para no publicar datos personales en claro. Se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (T31 y T32, PR #39 y #40).
 
 ## Unidades
-| ID | Specs | Alcance | Rama | Commit | Estado |
-| --- | --- | --- | --- | --- | --- |
-| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `09a0a7f` | Lista: 3 rondas nativas (una con correccion), verificacion independiente PASS, PR #32 |
-| T26 | S107, S108 | Coste de la escritura de la auditoria (optimizacion sincrona) + backfill portable | `fix/audit-debt-cost` | `b8ceb52` | Lista: ronda nativa APROBADA, revision adversarial APROBADA, PR #33 |
-| T27 | S109 | Exportacion de la traza + filtro por actor (API y web) | `feat/audit-export` | `5623152` | Lista: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #34 |
-| T28 | S110 | Modulos habilitables en el detalle del conjunto + menu sin "Proximamente" | `feat/complex-modules` | `76bcf82` | Lista: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #35 |
-| T29 | S111, S112, S116 | Salida saneada del comando + promocion explicita + cierre de la deuda de `/docs` | `fix/bootstrap-command` | `14428c5` | Lista: ronda nativa APROBADA, PR #36 |
-| T30 | S113, S114, S115 | Invitacion concurrente 422 + rol desactivado no asignable + duplicado por SQLSTATE | `fix/membership-roles-debts` | `a171651` | Lista: ronda nativa APROBADA con correccion, PR #37 |
+| ID | Specs | Alcance | Rama | Commit | PR | Merge en `stg` | Estado |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T25 | S105, S106 | Integridad de la traza al borrar un usuario + aislamiento explicito de las tres tablas sin global scope | `fix/audit-debt-integrity` | `09a0a7f` | #32 | `7c69cab` | Cerrada: 3 rondas nativas (una con correccion), verificacion independiente PASS, PR #32 mergeado |
+| T26 | S107, S108 | Coste de la escritura de la auditoria (optimizacion sincrona) + backfill portable | `fix/audit-debt-cost` | `b8ceb52` | #33 | `95a3a89` | Cerrada: ronda nativa APROBADA, revision adversarial APROBADA, PR #33 mergeado |
+| T27 | S109 | Exportacion de la traza + filtro por actor (API y web) | `feat/audit-export` | `5623152` | #34 | `87ac6da` | Cerrada: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #34 mergeado |
+| T28 | S110 | Modulos habilitables en el detalle del conjunto + menu sin "Proximamente" | `feat/complex-modules` | `76bcf82` | #35 | `00d0772` | Cerrada: 2 rondas nativas (una con correccion), revision adversarial atendida, PR #35 mergeado |
+| T29 | S111, S112, S116 | Salida saneada del comando + promocion explicita + cierre de la deuda de `/docs` | `fix/bootstrap-command` | `14428c5` | #36 | `7bb12bc` | Cerrada: ronda nativa APROBADA, PR #36 mergeado |
+| T30 | S113, S114, S115 | Invitacion concurrente 422 + rol desactivado no asignable + duplicado por SQLSTATE | `fix/membership-roles-debts` | `a171651` | #37 | `c9d405a` | Cerrada: ronda nativa APROBADA con correccion, PR #37 mergeado |
 
 ## Decisiones del usuario
 - Alcance: deudas de T22d, T23, T22a y T22c (accionables); fuera las diferidas por el spec y las heredadas de T9-T16

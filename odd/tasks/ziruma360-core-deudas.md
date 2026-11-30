@@ -19,14 +19,16 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 
 ## Tasks
 
-| ID | Specs | Route | Commit |
-| --- | --- | --- | --- |
-| T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
-| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
-| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
-| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
-| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
-| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `a171651` |
+| ID | Specs | Route | Commit | PR | Merge en `stg` |
+| --- | --- | --- | --- | --- | --- |
+| T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` | #32 | `7c69cab` |
+| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` | #33 | `95a3a89` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` | #34 | `87ac6da` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` | #35 | `00d0772` |
+| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `14428c5` | #36 | `7bb12bc` |
+| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `a171651` | #37 | `c9d405a` |
+
+Los commits de la columna `Commit` son el commit de implementacion de cada unidad; el tip de cada rama (`09a0a7f`, `b8ceb52`, `5623152`, `76bcf82`, `14428c5`, `a171651`) y el commit de merge en `stg` quedan registrados en el Log (L15) y en el espejo `odd/ziruma360-core-deudas/tasks.md`.
 
 ## Log
 
@@ -87,7 +89,7 @@ Criterios de aceptacion:
 - Mismo aislamiento: el export solo puede exportar la trail del conjunto activo; una trail de otro conjunto no se exporta ni se cuenta.
 - Misma puerta: sin `complex.view_audit` el export responde 403, nunca un archivo vacio.
 - **Tope:** el export esta acotado a **10.000 filas**. Si el conjunto filtrado supera el tope, la respuesta explica que hay que acotar los filtros (no se exporta un archivo truncado en silencio).
-- **Columnas:** las del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, actor por id y nombre, `before_data`, `after_data`), mas una fila de cabecera. El actor se expone por id y nombre, nunca por correo: la trail no publica datos de contacto (mismo criterio que `AuditLogResource`).
+- **Columnas:** las del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, actor por id y nombre), mas una fila de cabecera. El actor se expone por id y nombre, nunca por correo: la trail no publica datos de contacto (mismo criterio que `AuditLogResource`). **Desde T32 (D-11) el archivo no publica los valores del snapshot**: las dos columnas `before_data` y `after_data` se reemplazan por una sola, `changes`, con el resumen de los nombres de los atributos del cambio (ver L17).
 - La web ofrece el export con los filtros de la pantalla aplicados; la API lo ofrece en `GET /api/v1/core/audit-logs/export` (CSV), con la misma paginacion de filtros del listado.
 - La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
 
@@ -206,3 +208,16 @@ Regla de trabajo: TDD con RED y GREEN observables (codigo de estado y mensaje, y
 - **Correccion de un hallazgo informativo (`R1-001`):** la prueba de concurrencia creaba y borraba una base con nombre fijo (`z360_concurrency_test`): si esa base existia de antes en el servidor, la prueba la borraba con sus datos. El nombre lleva ahora el id del proceso y solo se borra la base de esa corrida.
 - **Evidencia:** focal de T30 **OK (10 tests, 38 assertions)**; suite completa verificada por el padre: **809 tests / 2860 assertions, OK** (base previa 799); Pint PASS (267 archivos). Ronda nativa del work unit: lineage `review-bf5cf6d799312a71` (base `14428c5`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada.
 - **Punto que queda anotado:** el mensaje de S114 viaja como error de validacion en `errors.roles.N` (la convencion del request), no como `message` de primer nivel. Cambiarlo a `abort(422, ...)` seria apartarse de la convencion del archivo; queda anotado por si el spec lo exige.
+
+**L15.** Merge de los seis work units del programa en `stg`. Hechos: (a) el usuario mergeo los seis PR contra `stg` el 2026-11-30: **#32** (`fix/audit-debt-integrity`, T25, merge `7c69cab`), **#33** (`fix/audit-debt-cost`, T26, merge `95a3a89`), **#34** (`feat/audit-export`, T27, merge `87ac6da`), **#35** (`feat/complex-modules`, T28, merge `00d0772`), **#36** (`fix/bootstrap-command`, T29, merge `7bb12bc`) y **#37** (`fix/membership-roles-debts`, T30, merge `c9d405a`); (b) `stg` local acelerado a `c9d405a` (41 commits) y borradas las seis ramas locales de trabajo, cuyos commits ya son ancestros de `stg`; (c) en el remoto el usuario borro las seis ramas, `git fetch --all --prune` confirms que ninguna sigue existiendo; (d) los siete commits de implementacion y de evidencia del programa (`09a0a7f`, `b8ceb52`, `5623152`, `76bcf82`, `14428c5`, `a171651`, `919c276`) son ancestros de `origin/stg`: el codigo del programa esta integro en la rama; (e) **verificacion posterior al merge**: suite completa sobre `stg` en PostgreSQL real **809 tests / 2860 assertions, OK** (106,89 s), exactamente la cifra de cierre del programa (L14), y Pint PASS (267 archivos) segun el registro de la unidad; (f) el programa queda **cerrado**: las 13 deudas accionables y la deuda vencida de `/docs` (S116) estan resueltas y mergeadas; (g) este registro alinea el documento con la realidad: la tabla de tareas pasa de "pendiente" a los commits de implementacion, la columna de PR y el commit de merge por unidad, y el Log deja de decir que el merge es decision del usuario (L4). (h) Quedan **anotadas y sin decidir** dos decisiones de producto, que no forman parte del alcance de este programa: **D-10** (si el cambio de estado de un modulo del conjunto debe auditarse; hoy no se audita) y **D-11** (si el CSV descargable reduce los snapshots a un resumen para no publicar datos personales en claro). Quedan tambien anotados como trabajo posterior, no bloqueante: `R2-service-http-abort` (el servicio de dominio lanza el `abort(422)` de HTTP), `JD-A-005` (la web responde 302 y respeta un `Referer` externo ante un actor no numerico) y la forma del mensaje de S114 (`errors.roles.N` en vez de `message`).
+
+**L16.** Decisiones del usuario sobre las dos decisiones anotadas, tomadas el 2026-11-30 con el programa ya mergeado (verbatim): (1) **D-10** — "Sí, auditarlo": el cambio de estado de un modulo del conjunto **debe auditarse**, hoy no se audita; si se decide que si, hay que abrir la lista de dominios auditados. (2) **D-11** — "Sí, reducir a un resumen": el archivo descargable **reduce los snapshots a un resumen**, para no publicar datos personales en claro.
+
+Alcance que estas decisiones abren (trabajo nuevo, no del programa de deudas):
+
+- **D-10** toca el dominio de modulos del conjunto (`residential_complex_modules`): el estado de un modulo pasa a ser un dominio auditado, con la puerta y el aislamiento que ya usan los otros siete. El estado actual ("no se audita") queda como **deuda cerrada por decision**.
+- **D-11** toca la superficie de exportacion de la traza (T27, S109): el CSV descargable deja de volcar el snapshot completo y pasa a un resumen. El endpoint JSON de la traza no cambia.
+
+Las dos quedan como work units nuevos, con sus propias specs, en el documento del programa que las ejecute; este documento (el del programa de deudas) queda **cerrado** y no las absorbe.
+
+**L17.** Ejecucion de las dos decisiones que este programa dejo anotadas (L16): **D-10** y **D-11**. El usuario las decidio el 2026-11-30 y se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (specs S117-S123, tareas T31 y T32), con estos efectos sobre este documento: (a) **D-10** — el modulo del conjunto (`residential_complex_modules`) pasa a ser un dominio auditado: el cambio de su estado (`enabled`) y de sus ajustes (`settings`) deja traza con actor, instante, conjunto y valor anterior y nuevo; la siembra de los modulos por defecto al crear el conjunto **no** deja traza (es la inicializacion, no un cambio de estado del actor); y `ResidentialComplex::disableModule()` dejo de hacer un update masivo sobre la relacion (que saltaba los eventos del modelo y perdia el cambio en silencio) para escribir por el modelo. La lista de dominios auditados del feature doc del core (S97) pasa de siete a **ocho**. Commits `18ebb94` y `a85a511`, PR #39 (rama `feat/audit-module-state`, base `stg`). (b) **D-11** — el CSV descargable dejo de publicar los valores del snapshot: las columnas `before_data` y `after_data` se reemplazaron por una sola, `changes`, con el resumen de los **nombres** de los atributos del cambio (segun la accion: `created` y `updated` leen `after_data`, `deleted` lee `before_data`). El archivo conserva su cabecera, su tope de 10.000 filas, su nombre y la neutralizacion contra la inyeccion de formulas; la superficie JSON y la pantalla `/auditoria` **no** cambian y siguen mostrando el diff completo con su puerta y su aislamiento. Commits `a174b7e` y `a85a511`, PR #40 (rama `feat/audit-export-summary`, encadenada sobre el PR #39). (c) La spec S109 de este documento (la linea de "Columnas") quedo actualizada; el detalle de la ejecucion vive en el Log del programa nuevo. (d) El resto de las deudas anotadas en este programa (RN-P01, SEG-P01, las heredadas de T9-T16, T24 y el trabajo posterior `R2-service-http-abort`, `JD-A-005` y la forma del mensaje de S114) **siguen abiertas**: estas dos decisiones no las cubren.
