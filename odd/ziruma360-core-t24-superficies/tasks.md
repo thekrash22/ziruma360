@@ -13,7 +13,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
 | T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | `bb59dfe` + `73b6719` + `68abd50` + `30b6dc4` + `81668a4` + `9ef8b36` + `b1238d2` + `010b42e` + `29b2e72` | **Cerrada y mergeada** (PR #44, `302e63d`): tres rondas nativas con dos correcciones CRITICAL validadas por el validador dirigido, cierre APROBADO con la autoridad quemada, verificación independiente PASS con 22 mutaciones. Suite 889/3.221 sobre el `stg` mergeado |
-| T35 | S136, S137, S138, S139 | Pisos: listado, alta, edición y desactivación, con el aislamiento explícito (`building_floors` no usa `BelongsToComplex`) | `feat/floor-surface` | pendiente | En curso |
+| T35 | S136, S137, S138, S139 | Pisos: listado, alta, edición y desactivación, con el aislamiento explícito (`building_floors` no usa `BelongsToComplex`) | `feat/floor-surface` | pendiente (sin commit) | **Entregada** (sin commit: los cambios quedan en el working tree). 36 pruebas nuevas en `tests/Feature/Core/FloorSurfaceTest.php`; suite completa 925 en verde; Pint PASS |
 | T36 | S128, S129, S130 | Apartamentos (sub-recurso de la unidad) | `feat/apartment-surface` | pendiente | Pendiente |
 | T37 | S128, S129, S130 | Anexos (vínculo con vigencia) | `feat/annex-surface` | pendiente | Pendiente |
 | T38 | S128, S129, S130 | Áreas comunes (sin reservas) | `feat/common-areas-surface` | pendiente | Pendiente |
@@ -34,6 +34,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 
 ## Piezas entregadas
 - **T34 — Tipologías** (S133-S135): policy + controller + 6 rutas web (`/apartment-types`, `/create`, `POST /`, `/{uuid}/edit`, `PUT /{uuid}`, `POST /{uuid}/deactivate`) + 3 pantallas Vue (`ApartmentTypes/{Index,Create,Edit}`) + entrada de menú gateada por `building.view`. 30 pruebas nuevas en `tests/Feature/Core/ApartmentTypeSurfaceTest.php`; suite completa 881 en verde; Pint PASS. Sin commit: la rama queda con los cambios en el working tree.
+- **T35 — Pisos** (S136-S139): policy (`app/Policies/FloorPolicy.php`) + controller (`app/Http/Controllers/Web/FloorController.php`) + 7 rutas web (`GET /floors`, `GET /floors/create`, `POST /floors`, `GET /floors/{uuid}/edit`, `PUT /floors/{uuid}`, `POST /floors/{uuid}/deactivate`, `GET /buildings/{uuid}/floors`) + 3 pantallas Vue (`Floors/{Index,Create,Edit}`) + entrada de menú gateada por `floor.view`. El aislamiento es explícito (el conjunto del piso se resuelve leyendo su edificio), la baja es una desactivación (no hay borrado duro) y la puerta va antes de validar. 36 pruebas nuevas en `tests/Feature/Core/FloorSurfaceTest.php`; suite completa 925 en verde; Pint PASS. La generación asistida que ya existía conserva su puerta (`floor.create`) y su semántica. Sin commit: la rama queda con los cambios en el working tree.
 
 ## Fuera de este programa
 - `stay.*` (5), `access.*` (2) y `parking.assign` (1): del módulo de rentas cortas (§9)

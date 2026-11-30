@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\BuildingController;
 use App\Http\Controllers\Web\ComplexController;
 use App\Http\Controllers\Web\Core\PersonController;
 use App\Http\Controllers\Web\Core\PropertyUnitController;
+use App\Http\Controllers\Web\FloorController;
 use App\Http\Middleware\ResolveActiveComplex;
 use App\Models\Building;
 use App\Models\Person;
@@ -90,6 +91,37 @@ Route::middleware('auth')->group(function () {
     Route::get('/apartment-types/{apartmentType}/edit', [ApartmentTypeController::class, 'edit'])->name('apartment-types.edit');
     Route::put('/apartment-types/{apartmentType}', [ApartmentTypeController::class, 'update'])->name('apartment-types.update');
     Route::post('/apartment-types/{apartmentType}/deactivate', [ApartmentTypeController::class, 'deactivate'])->name('apartment-types.deactivate');
+
+    /*
+    | Floors CRUD: la estructura fisica por pisos (spec §3.3).
+    |
+    | Los pisos (`building_floors`) son estructura fisica del conjunto: la
+    | puerta es la de los pisos (spec S128): `floor.view` para leer,
+    | `floor.create` para el alta y la generacion asistida, `floor.edit`
+    | para editar y `floor.delete` para desactivar. La generacion asistida
+    | que ya existia (`/buildings/{building}/floors/generate`) mantiene su
+    | puerta y su semantica.
+    |
+    | El aislamiento es **explicito** (spec S137): `building_floors` no usa
+    | el trait `BelongsToComplex` (su conjunto se resuelve leyendo el
+    | edificio del piso), asi que el listado solo muestra los pisos de los
+    | edificios del conjunto activo y un piso de otro conjunto es 404 (no
+    | 403) en su edicion y su desactivacion.
+    |
+    | No hay borrado duro (spec S130, S138): la baja es una **desactivacion**
+    | (`status = inactive`), asi que la superficie de baja es un POST a su
+    | propia ruta y el recurso nunca se borra (la FK
+    | `property_units_building_floor_fk` es `ON DELETE RESTRICT`).
+    */
+    Route::get('/floors', [FloorController::class, 'index'])->name('floors.index');
+    Route::get('/floors/create', [FloorController::class, 'create'])->name('floors.create');
+    Route::post('/floors', [FloorController::class, 'store'])->name('floors.store');
+    Route::get('/floors/{floor}/edit', [FloorController::class, 'edit'])->name('floors.edit');
+    Route::put('/floors/{floor}', [FloorController::class, 'update'])->name('floors.update');
+    Route::post('/floors/{floor}/deactivate', [FloorController::class, 'deactivate'])->name('floors.deactivate');
+
+    // El listado de los pisos de un edificio (spec S136).
+    Route::get('/buildings/{building}/floors', [FloorController::class, 'indexByBuilding'])->name('buildings.floors.index');
 
     /*
     | Complexes: la UI del tenant root (spec S94).
