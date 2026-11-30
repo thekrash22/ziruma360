@@ -684,6 +684,22 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
             'residential_complex_id' => $complex->id,
             'code' => 'T1',
         ]);
+
+        // El tope cuenta tambien para las **listas**: sin el, un actor con
+        // permiso de escritura podria mandar un valor enorme dentro de un
+        // solo elemento.
+        $response = $this->actingAs($member)->post('/apartment-types', [
+            'code' => 'T2',
+            'name' => 'Tipologia',
+            'features' => ['nota' => str_repeat('a', 5000)],
+        ]);
+
+        $this->assertContains($response->status(), [302, 422]);
+
+        $this->assertDatabaseMissing('apartment_types', [
+            'residential_complex_id' => $complex->id,
+            'code' => 'T2',
+        ]);
     }
 
     public function test_editing_a_type_keeps_its_nested_features(): void
@@ -734,6 +750,62 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
             ->has('apartmentTypes.data', 1)
             ->where('apartmentTypes.data.0.code', '0')
         );
+    }
+
+    public function test_a_feature_with_a_multiline_note_survives_an_edit(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $type = $this->makeType($complex, 'T1', 'Tipologia', [
+            'features' => ['nota' => "primera linea\nsegunda linea"],
+        ]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // El texto de las caracteristicas se parte por lineas: un valor con
+        // salto de linea tiene que viajar como JSON o la edicion partiria la
+        // nota en dos caracteristicas y perderia la clave.
+        $response = $this->actingAs($member)->put("/apartment-types/{$type->uuid}", [
+            'code' => 'T1',
+            'name' => 'Tipologia',
+            'features' => 'nota: "primera linea\nsegunda linea"',
+        ]);
+
+        $response->assertRedirect();
+
+        $this->assertSame(
+            ['nota' => "primera linea\nsegunda linea"],
+            $type->fresh()->features
+        );
+    }
+
+    public function test_the_doors_of_the_state_come_before_the_validation(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $type = $this->makeType($complex, 'T1', 'Tipologia');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // Sin `building.delete` y con un payload invalido: la puerta
+        // responde 403, no la validacion.
+        $response = $this->actingAs($member)->put("/apartment-types/{$type->uuid}", [
+            'status' => 'inactive',
+        ]);
+
+        $response->assertForbidden();
+
+        $this->assertSame('active', $type->fresh()->status);
+
+        // Y crear una tipologia desactivada es la misma puerta (en otro
+        // conjunto: el rol de prueba tiene nombre unico por conjunto).
+        $other = $this->makeComplex('Otro');
+        $creator = $this->makeMemberWithPermissions($other, ['building.view', 'building.create']);
+        ComplexContext::setCurrentComplexId($other->id);
+
+        $response = $this->actingAs($creator)->post('/apartment-types', ['status' => 'inactive']);
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseMissing('apartment_types', ['residential_complex_id' => $other->id]);
     }
 
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User

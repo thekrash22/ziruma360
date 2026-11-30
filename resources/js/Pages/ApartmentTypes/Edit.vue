@@ -30,9 +30,19 @@ const props = defineProps<PageProps>();
 //
 // Un valor que no es un escalar (un objeto o una lista anidada) se escribe
 // como JSON: si se interpolara tal cual, un objeto se volveria el texto
-// "[object Object]" y al guardar la tipologia se deformaria su dato.
-const featureValueToText = (value: unknown): string =>
-  typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+// "[object Object]" y al guardar la tipologia se deformaria su dato. Un
+// texto con salto de linea tambien va como JSON (con comillas), porque el
+// servidor parte el texto por lineas y una nota de dos lineas se
+// convertiria en dos caracteristicas distintas.
+const featureValueToText = (value: unknown): string => {
+  if (typeof value === 'object' && value !== null) return JSON.stringify(value);
+
+  if (typeof value === 'string' && (value.includes('\n') || value.includes('\r'))) {
+    return JSON.stringify(value);
+  }
+
+  return String(value);
+};
 
 const featuresToText = (features: ApartmentType['features']): string => {
   if (!features) return '';

@@ -139,18 +139,19 @@ class ApartmentTypeController extends Controller
     {
         $this->authorizeCreate($request);
 
-        $validated = $this->validatePayload($request);
-
-        // Una tipologia **desactivada** se crea con la puerta de desactivar:
-        // crear una desactivada no es crear, es materializar un estado que
-        // exige `building.delete`.
-        if (($validated['status'] ?? null) === 'inactive') {
+        // La puerta de **desactivar** va tambien antes de la validacion
+        // (spec S129): crear una tipologia desactivada exige
+        // `building.delete`, y un actor sin ese permiso recibe 403 aunque
+        // el payload sea invalido.
+        if ($request->input('status') === 'inactive') {
             abort_unless(
                 $this->policy()->deactivate($request->user(), $this->complexId()),
                 403,
                 'No tienes permiso para crear tipologías desactivadas.'
             );
         }
+
+        $validated = $this->validatePayload($request);
 
         try {
             // La escritura va en una transaccion: si la base rechaza el
@@ -210,6 +211,11 @@ class ApartmentTypeController extends Controller
 
         $this->authorizeUpdate($request, $apartmentType);
 
+        // La puerta de **desactivar** va tambien antes de la validacion
+        // (spec S129): cambiar el estado exige `building.delete`, y un actor
+        // sin ese permiso recibe 403 aunque el payload sea invalido.
+        $this->authorizeStatusChange($request->user(), $apartmentType, $request->input('status'));
+
         $validated = $this->validatePayload($request, $apartmentType);
 
         try {
@@ -230,7 +236,7 @@ class ApartmentTypeController extends Controller
                     'No tienes permiso para editar esta tipología.'
                 );
 
-                $this->authorizeStatusChange($user, $current, $validated);
+                $this->authorizeStatusChange($user, $current, $validated['status'] ?? null);
 
                 $current->update($validated);
             });
@@ -347,18 +353,21 @@ class ApartmentTypeController extends Controller
     }
 
     /**
-     * Cambiar el estado exige la puerta de desactivar.
+     * La puerta de desactivar, antes de validar (spec S129).
      *
      * Sin ella, `building.edit` alcanza para desactivar la tipologia
      * escribiendo `status` en la edicion, y la puerta de desactivar no
      * seria una puerta: el permiso decide, y el permiso de desactivar es el
      * de desactivar.
+     *
+     * El estado que llega en el payload se compara con el vigente: si no
+     * cambia, la edicion no es una desactivacion y no pide la puerta. La
+     * comprobacion fina (contra la fila bloqueada) se hace en la
+     * transaccion: esta es la que responde 403 **antes** de la validacion.
      */
-    protected function authorizeStatusChange(User $user, ApartmentType $apartmentType, array $validated): void
+    protected function authorizeStatusChange(User $user, ApartmentType $apartmentType, mixed $status): void
     {
-        $status = $validated['status'] ?? null;
-
-        if ($status === null || $status === $apartmentType->status) {
+        if (! is_string($status) || $status === $apartmentType->status) {
             return;
         }
 
@@ -427,6 +436,17 @@ class ApartmentTypeController extends Controller
             if (count($value) > self::FEATURES_MAX_ITEMS) {
                 throw ValidationException::withMessages([
                     'features' => 'Las caracteristicas admiten hasta '.self::FEATURES_MAX_ITEMS.' elementos.',
+                ]);
+            }
+
+            // El tope de caracteres tambien cuenta para las listas: sin el,
+            // un actor con permiso de escritura podria mandar un valor
+            // enorme dentro de un solo elemento.
+            $encoded = json_encode($value);
+
+            if ($encoded === false || mb_strlen($encoded) > self::FEATURES_MAX_LENGTH) {
+                throw ValidationException::withMessages([
+                    'features' => 'Las caracteristicas admiten hasta '.self::FEATURES_MAX_LENGTH.' caracteres.',
                 ]);
             }
 
@@ -531,10 +551,14 @@ class ApartmentTypeController extends Controller
      */
     protected function castFeatureValue(string $value): mixed
     {
-        if (str_starts_with($value, '{') || str_starts_with($value, '[')) {
+        // Un valor que es JSON (un objeto, una lista o un texto con
+        // comillas) conserva su estructura: la pantalla lo escribe con
+        // `JSON.stringify` y aqui se vuelve a leer, de modo que editar una
+        // tipologia no deforma sus caracteristicas.
+        if (str_starts_with($value, '{') || str_starts_with($value, '[') || str_starts_with($value, '"')) {
             $decoded = json_decode($value, true);
 
-            if (is_array($decoded)) {
+            if (is_array($decoded) || is_string($decoded)) {
                 return $decoded;
             }
         }
