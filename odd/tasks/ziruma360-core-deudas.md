@@ -19,14 +19,16 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 
 ## Tasks
 
-| ID | Specs | Route | Commit |
-| --- | --- | --- | --- |
-| T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
-| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
-| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` |
-| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` |
-| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
-| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `a171651` |
+| ID | Specs | Route | Commit | PR | Merge en `stg` |
+| --- | --- | --- | --- | --- | --- |
+| T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` | #32 | `7c69cab` |
+| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` | #33 | `95a3a89` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `a42ffbd` | #34 | `87ac6da` |
+| T28 | S110 | Delegado a `gentle-ai-worker` (rama `feat/complex-modules`, encadenada sobre T27) | `b84147c` | #35 | `00d0772` |
+| T29 | S111, S112, S116 | Delegado a `gentle-ai-worker` (rama `fix/bootstrap-command`, encadenada sobre T28) | `14428c5` | #36 | `7bb12bc` |
+| T30 | S113, S114, S115 | Delegado a `gentle-ai-worker` (rama `fix/membership-roles-debts`, encadenada sobre T29) | `a171651` | #37 | `c9d405a` |
+
+Los commits de la columna `Commit` son el commit de implementacion de cada unidad; el tip de cada rama (`09a0a7f`, `b8ceb52`, `5623152`, `76bcf82`, `14428c5`, `a171651`) y el commit de merge en `stg` quedan registrados en el Log (L15) y en el espejo `odd/ziruma360-core-deudas/tasks.md`.
 
 ## Log
 
@@ -206,3 +208,14 @@ Regla de trabajo: TDD con RED y GREEN observables (codigo de estado y mensaje, y
 - **Correccion de un hallazgo informativo (`R1-001`):** la prueba de concurrencia creaba y borraba una base con nombre fijo (`z360_concurrency_test`): si esa base existia de antes en el servidor, la prueba la borraba con sus datos. El nombre lleva ahora el id del proceso y solo se borra la base de esa corrida.
 - **Evidencia:** focal de T30 **OK (10 tests, 38 assertions)**; suite completa verificada por el padre: **809 tests / 2860 assertions, OK** (base previa 799); Pint PASS (267 archivos). Ronda nativa del work unit: lineage `review-bf5cf6d799312a71` (base `14428c5`, `committedOnly: true`), **APROBADA con correccion** y autoridad quemada.
 - **Punto que queda anotado:** el mensaje de S114 viaja como error de validacion en `errors.roles.N` (la convencion del request), no como `message` de primer nivel. Cambiarlo a `abort(422, ...)` seria apartarse de la convencion del archivo; queda anotado por si el spec lo exige.
+
+**L15.** Merge de los seis work units del programa en `stg`. Hechos: (a) el usuario mergeo los seis PR contra `stg` el 2026-11-30: **#32** (`fix/audit-debt-integrity`, T25, merge `7c69cab`), **#33** (`fix/audit-debt-cost`, T26, merge `95a3a89`), **#34** (`feat/audit-export`, T27, merge `87ac6da`), **#35** (`feat/complex-modules`, T28, merge `00d0772`), **#36** (`fix/bootstrap-command`, T29, merge `7bb12bc`) y **#37** (`fix/membership-roles-debts`, T30, merge `c9d405a`); (b) `stg` local acelerado a `c9d405a` (41 commits) y borradas las seis ramas locales de trabajo, cuyos commits ya son ancestros de `stg`; (c) en el remoto el usuario borro las seis ramas, `git fetch --all --prune` confirms que ninguna sigue existiendo; (d) los siete commits de implementacion y de evidencia del programa (`09a0a7f`, `b8ceb52`, `5623152`, `76bcf82`, `14428c5`, `a171651`, `919c276`) son ancestros de `origin/stg`: el codigo del programa esta integro en la rama; (e) **verificacion posterior al merge**: suite completa sobre `stg` en PostgreSQL real **809 tests / 2860 assertions, OK** (106,89 s), exactamente la cifra de cierre del programa (L14), y Pint PASS (267 archivos) segun el registro de la unidad; (f) el programa queda **cerrado**: las 13 deudas accionables y la deuda vencida de `/docs` (S116) estan resueltas y mergeadas; (g) este registro alinea el documento con la realidad: la tabla de tareas pasa de "pendiente" a los commits de implementacion, la columna de PR y el commit de merge por unidad, y el Log deja de decir que el merge es decision del usuario (L4). (h) Quedan **anotadas y sin decidir** dos decisiones de producto, que no forman parte del alcance de este programa: **D-10** (si el cambio de estado de un modulo del conjunto debe auditarse; hoy no se audita) y **D-11** (si el CSV descargable reduce los snapshots a un resumen para no publicar datos personales en claro). Quedan tambien anotados como trabajo posterior, no bloqueante: `R2-service-http-abort` (el servicio de dominio lanza el `abort(422)` de HTTP), `JD-A-005` (la web responde 302 y respeta un `Referer` externo ante un actor no numerico) y la forma del mensaje de S114 (`errors.roles.N` en vez de `message`).
+
+**L16.** Decisiones del usuario sobre las dos decisiones anotadas, tomadas el 2026-11-30 con el programa ya mergeado (verbatim): (1) **D-10** — "Sí, auditarlo": el cambio de estado de un modulo del conjunto **debe auditarse**, hoy no se audita; si se decide que si, hay que abrir la lista de dominios auditados. (2) **D-11** — "Sí, reducir a un resumen": el archivo descargable **reduce los snapshots a un resumen**, para no publicar datos personales en claro.
+
+Alcance que estas decisiones abren (trabajo nuevo, no del programa de deudas):
+
+- **D-10** toca el dominio de modulos del conjunto (`residential_complex_modules`): el estado de un modulo pasa a ser un dominio auditado, con la puerta y el aislamiento que ya usan los otros siete. El estado actual ("no se audita") queda como **deuda cerrada por decision**.
+- **D-11** toca la superficie de exportacion de la traza (T27, S109): el CSV descargable deja de volcar el snapshot completo y pasa a un resumen. El endpoint JSON de la traza no cambia.
+
+Las dos quedan como work units nuevos, con sus propias specs, en el documento del programa que las ejecute; este documento (el del programa de deudas) queda **cerrado** y no las absorbe.
