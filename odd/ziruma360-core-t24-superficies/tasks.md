@@ -12,7 +12,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
-| T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | pendiente | En curso |
+| T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | pendiente (sin commit) | Entregada (working tree) |
 | T35 | S128, S129, S130 | Pisos (`floor.*`) | `feat/floor-surface` | pendiente | Pendiente |
 | T36 | S128, S129, S130 | Apartamentos (sub-recurso de la unidad) | `feat/apartment-surface` | pendiente | Pendiente |
 | T37 | S128, S129, S130 | Anexos (vínculo con vigencia) | `feat/annex-surface` | pendiente | Pendiente |
@@ -31,6 +31,9 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 - Parqueaderos comunitarios → `parking.manage` (escribir) / `building.view` (leer)
 - Ocupantes → `occupancy.view` / `occupancy.manage`
 - Empleados → `employment.view` / `employment.manage_complex` / `employment.manage_unit`
+
+## Piezas entregadas
+- **T34 — Tipologías** (S133-S135): policy + controller + 6 rutas web (`/apartment-types`, `/create`, `POST /`, `/{uuid}/edit`, `PUT /{uuid}`, `POST /{uuid}/deactivate`) + 3 pantallas Vue (`ApartmentTypes/{Index,Create,Edit}`) + entrada de menú gateada por `building.view`. 30 pruebas nuevas en `tests/Feature/Core/ApartmentTypeSurfaceTest.php`; suite completa 881 en verde; Pint PASS. Sin commit: la rama queda con los cambios en el working tree.
 
 ## Fuera de este programa
 - `stay.*` (5), `access.*` (2) y `parking.assign` (1): del módulo de rentas cortas (§9)
