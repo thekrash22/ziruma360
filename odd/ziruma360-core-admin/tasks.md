@@ -270,7 +270,7 @@ FK compuestas de mismo conjunto, CHECKs de dominio y vigencia, y `ON DELETE NO A
 - Riesgo: item 2 (privilegios: `complex.manage_members` pasa a ser operable y cambia el alcance de los roles) e item 3 (contrato: nueva superficie HTTP) -> verificacion independiente obligatoria
 
 ## T33: Puertas de la estructura fisica (edificios y pisos)
-- Estado: implementada en la rama `feat/building-permissions`; **ronda nativa APROBADA** (lineage `review-3f770033aba19eea`, autoridad quemada) con un hallazgo informativo (`R1-building-edit-status-bypass`) **corregido dentro de la unidad** (cambiar el estado por `PUT` exige `building.delete`); queda la **segunda ronda** sobre el candidato final y la verificacion independiente (riesgo item 2), mas el PR y el merge. Registros en **L94** y **L95** del feature doc
+- Estado: implementada en la rama `feat/building-permissions`; **dos rondas nativas APROBADAS** (lineages `review-3f770033aba19eea` y `review-041bf4cd9e1f749c`, autoridad quemada) y **verificacion independiente PASS** en las cuatro specs (10 mutaciones, ninguna prueba tautologica); los tres hallazgos que dejaron (bypass de desactivacion por el PUT, carrera TOCTOU del estado, conteo de pisos sin `floor.view`) estan **corregidos dentro de la unidad**. Queda la ronda final sobre el candidato definitivo, el PR y el merge. Registros en **L94**, **L95** y **L96** del feature doc
 - Specs: S124-S127
 - Prioridad: Alta
 - Rama: `feat/building-permissions`, desde `stg` (`7d01ecb`)

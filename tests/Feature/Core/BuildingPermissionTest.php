@@ -546,6 +546,38 @@ class BuildingPermissionTest extends CoreTestCase
         $this->assertSame('active', $building->fresh()->status->value);
     }
 
+    public function test_a_member_without_the_floor_view_permission_does_not_see_the_floor_count_in_the_listing(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        BuildingFloor::factory()->for($building)->create(['floor_number' => 1]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->get('/buildings');
+
+        $response->assertOk();
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('buildings.data.0.floors_count', null)
+        );
+    }
+
+    public function test_a_member_with_the_floor_view_permission_sees_the_floor_count_in_the_listing(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'floor.view']);
+        $building = $this->makeBuilding($complex, 'Torre A');
+        BuildingFloor::factory()->for($building)->create(['floor_number' => 1]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->get('/buildings');
+
+        $response->assertOk();
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('buildings.data.0.floors_count', 1)
+        );
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();

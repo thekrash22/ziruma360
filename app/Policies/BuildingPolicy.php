@@ -28,7 +28,7 @@ class BuildingPolicy
     /**
      * Listado de edificios del conjunto.
      */
-    public function viewAny(User $user, ?int $complexId): bool
+    public function viewAny(User $user, ?int $complexId = null): bool
     {
         return $this->allows($user, ComplexPermission::BUILDING_VIEW, $complexId);
     }
@@ -72,6 +72,14 @@ class BuildingPolicy
     public function viewFloors(User $user, Building $building): bool
     {
         return $this->allows($user, ComplexPermission::FLOOR_VIEW, $this->complexIdOf($building));
+    }
+
+    /**
+     * Los pisos del conjunto (el conteo que publica el listado).
+     */
+    public function viewFloorsOf(User $user, ?int $complexId): bool
+    {
+        return $this->allows($user, ComplexPermission::FLOOR_VIEW, $complexId);
     }
 
     /**

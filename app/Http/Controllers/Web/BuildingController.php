@@ -46,8 +46,12 @@ class BuildingController extends Controller
             ->paginate(12)
             ->withQueryString();
 
+        // El conteo de pisos es informacion de los pisos: sin `floor.view`
+        // el listado no lo publica (el permiso decide, y el dato tambien).
+        $canViewFloors = $this->policy()->viewFloorsOf($request->user(), $this->complexId());
+
         // Transform for Vue
-        $buildings->getCollection()->transform(function ($building) {
+        $buildings->getCollection()->transform(function ($building) use ($canViewFloors) {
             return [
                 'id' => $building->id,
                 'uuid' => $building->uuid,
@@ -60,7 +64,7 @@ class BuildingController extends Controller
                 'elevator_count' => $building->elevator_count,
                 'status' => $building->status->value,
                 'status_label' => $building->status->label(),
-                'floors_count' => $building->floors->count(),
+                'floors_count' => $canViewFloors ? $building->floors->count() : null,
                 'created_at' => $building->created_at->toISOString(),
             ];
         });
@@ -246,8 +250,6 @@ class BuildingController extends Controller
             'metadata' => 'nullable|array',
         ]);
 
-        $this->authorizeStatusChange($user, $building, $validated);
-
         // Validate elevator constraint
         if ($validated['has_elevators'] ?? false) {
             $validator = Validator::make($validated, [
@@ -258,7 +260,21 @@ class BuildingController extends Controller
             }
         }
 
-        $building->update($validated);
+        // La escritura y el chequeo de la puerta van en la misma transaccion,
+        // con la fila bloqueada: si el estado cambia entre el chequeo y la
+        // escritura, la comparacion se hace contra el estado **vigente** y no
+        // contra el que se cargo (hallazgo `R3-001` de la ronda nativa: la
+        // carrera podria esquivar la puerta de desactivar).
+        DB::transaction(function () use ($user, $building, $validated): void {
+            $current = Building::query()
+                ->whereKey($building->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->authorizeStatusChange($user, $current, $validated);
+
+            $current->update($validated);
+        });
 
         return redirect()->route('buildings.show', $building->uuid)
             ->with('success', 'Edificio actualizado exitosamente.');
