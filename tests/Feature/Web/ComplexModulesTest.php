@@ -21,7 +21,8 @@ use Tests\Feature\Core\CoreTestCase;
  * belong to it or be a platform administrator.
  *
  * The assertions are on the public interface: the status code, the Inertia
- * props and the state of the module.
+ * props, the state of the module and the trail that the change of state
+ * leaves.
  */
 class ComplexModulesTest extends CoreTestCase
 {
@@ -368,20 +369,40 @@ class ComplexModulesTest extends CoreTestCase
         ]);
     }
 
-    // ==================== The change is not audited ====================
+    // ==================== The change is audited ====================
 
-    public function test_the_change_of_state_of_a_module_is_not_audited(): void
+    public function test_the_change_of_state_of_a_module_is_audited(): void
     {
         $complex = $this->makeComplex('Torres');
         [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
 
-        $before = AuditLog::query()->count();
+        $module = $complex->modules()->byModule(ComplexModule::PARKING_MANAGEMENT->value)->first();
+
+        $this->assertNotNull($module);
+        $this->assertFalse($module->enabled);
 
         $this->actingAs($admin)
             ->post("/complexes/{$complex->uuid}/modules/parking", ['enabled' => 1])
-            ->assertRedirect();
+            ->assertRedirect("/complexes/{$complex->uuid}");
 
-        $this->assertSame($before, AuditLog::query()->count());
+        // The state changed...
+        $this->assertTrue($module->fresh()->enabled);
+
+        // ...and the change left a trail with the actor, the instant, the
+        // complex and the previous and the new value (spec S117).
+        $trail = AuditLog::query()
+            ->where('entity_type', ResidentialComplexModule::class)
+            ->where('entity_id', $module->id)
+            ->where('action', 'updated')
+            ->orderByDesc('id')
+            ->first();
+
+        $this->assertNotNull($trail, 'El cambio de estado del modulo no dejo traza.');
+        $this->assertSame($admin->id, (int) $trail->actor_user_id);
+        $this->assertSame($complex->id, (int) $trail->residential_complex_id);
+        $this->assertNotNull($trail->occurred_at);
+        $this->assertFalse($trail->before_data['enabled'] ?? null);
+        $this->assertTrue($trail->after_data['enabled'] ?? null);
     }
 
     // ==================== The menu ====================

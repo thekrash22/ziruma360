@@ -3,12 +3,22 @@
 namespace App\Models;
 
 use App\Enums\ComplexModule;
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * A module of the complex (its catalog and its configuration).
+ *
+ * It is an audited domain (spec S117): changing its state (`enabled`) or
+ * its settings leaves a trail with the actor, the instant, the complex and
+ * the previous and the new value. The complex of the trail is the one of
+ * the module itself (`residential_complex_id`).
+ */
 class ResidentialComplexModule extends Model
 {
+    use Auditable;
     use HasFactory;
 
     protected $fillable = [
