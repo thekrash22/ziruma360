@@ -193,7 +193,12 @@ class AuditDebtIntegrityTest extends CoreTestCase
             'code' => 'A',
         ]);
 
-        $response = $this->actingAs(User::factory()->create())
+        // The actor is the administrator of the complex: the assisted
+        // generation of floors has a door (`floor.create`, spec S125), so an
+        // actor without the permission is no longer a legitimate operation.
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $response = $this->actingAs($admin)
             ->post("/buildings/{$building->uuid}/floors/generate", [
                 'start_floor' => 1,
                 'end_floor' => 3,
@@ -245,7 +250,11 @@ class AuditDebtIntegrityTest extends CoreTestCase
         // range already exists, so the generation fails on it.
         BuildingFloor::factory()->for($building)->create(['floor_number' => 2]);
 
-        $response = $this->actingAs(User::factory()->create())
+        // The actor is the administrator of the complex: the assisted
+        // generation of floors has a door (`floor.create`, spec S125).
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+
+        $response = $this->actingAs($admin)
             ->post("/buildings/{$building->uuid}/floors/generate", [
                 'start_floor' => 1,
                 'end_floor' => 3,

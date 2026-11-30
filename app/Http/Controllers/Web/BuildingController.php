@@ -7,6 +7,8 @@ use App\Enums\BuildingType;
 use App\Http\Controllers\Controller;
 use App\Models\Building;
 use App\Models\BuildingFloor;
+use App\Policies\BuildingPolicy;
+use App\Services\ComplexContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +21,15 @@ class BuildingController extends Controller
 {
     /**
      * Display a listing of the resource.
+     *
+     * La estructura fisica tiene puerta (specs S124-S127): el listado exige
+     * `building.view` en el conjunto activo. Sin el permiso la respuesta es
+     * 403, nunca un listado vacio (SEG-C02).
      */
     public function index(Request $request): Response
     {
+        $this->authorizeViewAny($request);
+
         $buildings = Building::with(['floors'])
             ->when($request->search, function ($query, $search) {
                 $query->where('name', 'like', "%{$search}%")
@@ -66,9 +74,13 @@ class BuildingController extends Controller
 
     /**
      * Show the form for creating a new resource.
+     *
+     * El formulario de alta exige `building.create` (spec S124).
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->authorizeCreate($request);
+
         return Inertia::render('Buildings/Create', [
             'buildingTypes' => array_map(fn ($t) => ['value' => $t->value, 'label' => $t->label()], BuildingType::cases()),
             'statuses' => array_map(fn ($s) => ['value' => $s->value, 'label' => $s->label()], BuildingStatus::cases()),
@@ -77,9 +89,14 @@ class BuildingController extends Controller
 
     /**
      * Store a newly created resource in storage.
+     *
+     * El alta exige `building.create` (spec S124): sin el permiso no se
+     * escribe nada.
      */
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizeCreate($request);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:50',
@@ -110,9 +127,22 @@ class BuildingController extends Controller
 
     /**
      * Display the specified resource.
+     *
+     * La ficha exige `building.view` (spec S124) y solo muestra los pisos
+     * del edificio cuando el actor tiene `floor.view` (spec S125).
      */
-    public function show(Building $building): Response
+    public function show(Request $request, Building $building): Response
     {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->view($user, $building),
+            403,
+            'No tienes permiso para consultar este edificio.'
+        );
+
+        $canViewFloors = $this->policy()->viewFloors($user, $building);
+
         $building->load(['floors' => function ($query) {
             $query->orderBy('floor_number');
         }]);
@@ -133,7 +163,7 @@ class BuildingController extends Controller
                 'status_label' => $building->status->label(),
                 'created_at' => $building->created_at->toISOString(),
                 'updated_at' => $building->updated_at->toISOString(),
-                'floors' => $building->floors->map(fn ($floor) => [
+                'floors' => $canViewFloors ? $building->floors->map(fn ($floor) => [
                     'id' => $floor->id,
                     'uuid' => $floor->uuid,
                     'floor_number' => $floor->floor_number,
@@ -143,16 +173,26 @@ class BuildingController extends Controller
                     'display_name' => $floor->display_name,
                     'status' => $floor->status,
                     'units_count' => $floor->units->count(),
-                ]),
+                ]) : [],
             ],
         ]);
     }
 
     /**
      * Show the form for editing the specified resource.
+     *
+     * El formulario de edicion exige `building.edit` (spec S124).
      */
-    public function edit(Building $building): Response
+    public function edit(Request $request, Building $building): Response
     {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->update($user, $building),
+            403,
+            'No tienes permiso para editar este edificio.'
+        );
+
         return Inertia::render('Buildings/Edit', [
             'building' => [
                 'id' => $building->id,
@@ -173,9 +213,20 @@ class BuildingController extends Controller
 
     /**
      * Update the specified resource in storage.
+     *
+     * La edicion exige `building.edit` (spec S124): sin el permiso el
+     * edificio queda como estaba.
      */
     public function update(Request $request, Building $building): RedirectResponse
     {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->update($user, $building),
+            403,
+            'No tienes permiso para editar este edificio.'
+        );
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:50',
@@ -206,9 +257,20 @@ class BuildingController extends Controller
 
     /**
      * Remove the specified resource from storage.
+     *
+     * La baja es una **desactivacion** (`status = inactive`) y exige
+     * `building.delete` (spec S124).
      */
-    public function destroy(Building $building): RedirectResponse
+    public function destroy(Request $request, Building $building): RedirectResponse
     {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->disable($user, $building),
+            403,
+            'No tienes permiso para desactivar este edificio.'
+        );
+
         // Soft delete by setting status to inactive
         $building->update(['status' => BuildingStatus::INACTIVE->value]);
 
@@ -218,9 +280,19 @@ class BuildingController extends Controller
 
     /**
      * Generate floors for a building.
+     *
+     * La generacion asistida exige `floor.create` (spec S125).
      */
     public function generateFloors(Request $request, Building $building): RedirectResponse
     {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->createFloors($user, $building),
+            403,
+            'No tienes permiso para generar pisos en este edificio.'
+        );
+
         $validated = $request->validate([
             'start_floor' => 'required|integer|min:-10|max:100',
             'end_floor' => 'required|integer|gte:start_floor|max:100',
@@ -278,5 +350,56 @@ class BuildingController extends Controller
 
         return redirect()->route('buildings.show', $building->uuid)
             ->with('success', count($floors).' pisos creados exitosamente.');
+    }
+
+    // ==================== Helpers ====================
+
+    /**
+     * La politica de la estructura fisica.
+     */
+    protected function policy(): BuildingPolicy
+    {
+        return app(BuildingPolicy::class);
+    }
+
+    /**
+     * El conjunto activo.
+     *
+     * Es el mismo contexto que manda en el ambito global de `BelongsToComplex`:
+     * la puerta y los datos que se ven hablan del mismo conjunto.
+     */
+    protected function complexId(): ?int
+    {
+        $complexId = ComplexContext::getCurrentComplexId();
+
+        return $complexId === null ? null : (int) $complexId;
+    }
+
+    /**
+     * El listado exige `building.view` en el conjunto activo.
+     */
+    protected function authorizeViewAny(Request $request): void
+    {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->viewAny($user, $this->complexId()),
+            403,
+            'No tienes permiso para consultar los edificios del conjunto.'
+        );
+    }
+
+    /**
+     * El alta exige `building.create` en el conjunto activo.
+     */
+    protected function authorizeCreate(Request $request): void
+    {
+        $user = $request->user();
+
+        abort_unless(
+            $this->policy()->create($user, $this->complexId()),
+            403,
+            'No tienes permiso para crear edificios en este conjunto.'
+        );
     }
 }

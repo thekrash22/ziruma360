@@ -270,7 +270,7 @@ FK compuestas de mismo conjunto, CHECKs de dominio y vigencia, y `ON DELETE NO A
 - Riesgo: item 2 (privilegios: `complex.manage_members` pasa a ser operable y cambia el alcance de los roles) e item 3 (contrato: nueva superficie HTTP) -> verificacion independiente obligatoria
 
 ## T33: Puertas de la estructura fisica (edificios y pisos)
-- Estado: en curso (abierta en L93 del feature doc con las specs S124-S127)
+- Estado: implementada en la rama `feat/building-permissions` (cambios en el working tree, sin commit: la unidad no se ha committeado); **pendiente de verificacion independiente y ronda nativa** (riesgo item 2), de PR y de merge. Registro en **L94** del feature doc
 - Specs: S124-S127
 - Prioridad: Alta
 - Rama: `feat/building-permissions`, desde `stg` (`7d01ecb`)
@@ -278,6 +278,8 @@ FK compuestas de mismo conjunto, CHECKs de dominio y vigencia, y `ON DELETE NO A
 - Decisiones del padre: la puerta se aplica en el servidor y responde 403 (nunca una vista vacia); la policy sigue el patron de `PropertyUnitPolicy` (`PermissionService::has` con el conjunto del recurso); la lectura exige `building.view`
 - Fuera de la unidad: superficie HTTP de pisos, tipologias, apartamentos, anexos, areas comunes, uso exclusivo y parqueaderos (T24); las claves `floor.edit` y `floor.delete` (sin superficie que gatear); la API de edificios (path reservado en `routes/api.php:46`); las claves `stay.*`, `access.*` y `parking.assign` (modulo de rentas cortas, §9)
 - Riesgo: item 2 (permisos y guards: la unidad cambia que puede hacer quien) -> verificacion independiente obligatoria y ronda nativa
+- Implementacion: `app/Policies/BuildingPolicy.php` (nueva) y `app/Http/Controllers/Web/BuildingController.php` (las ocho puertas + `floor.view` en la ficha); pruebas nuevas en `tests/Feature/Core/BuildingPermissionTest.php` (22 pruebas / 117 aserciones, con RED observado de 11 en rojo). Se adapto `tests/Feature/Core/AuditDebtIntegrityTest.php` (sus dos pruebas de generacion de pisos usaban un usuario sin membresia: ahora usan al administrador del conjunto y conservan su intencion); `tests/Feature/Web/BuildingRouteActionsTest.php` no se toco (ya usaba al administrador del conjunto). Evidencia: suite completa **841 pruebas / 3.032 assertions, OK** (117,37 s) y Pint PASS (270 archivos)
+- Tabla de permisos efectiva (la puerta se resuelve con el permiso sembrado del rol, en el conjunto): `building.view` (listado y ficha), `building.create` (alta y formulario de alta), `building.edit` (edicion y formulario de edicion), `building.delete` (desactivacion), `floor.view` (pisos en la ficha), `floor.create` (generacion asistida). Administrador del conjunto y plataforma: las ocho claves. Porteria, propietario, copropietario y residente: solo `building.view` y `floor.view` (leen, no escriben). Las demas claves `floor.edit` y `floor.delete` siguen sin puerta (T24)
 
 ## T25-T30: Programa de deudas del core
 - Estado: **cerradas**. Los seis PR (#32 a #37) fueron mergeados en `stg` el 2026-11-30; el merge final es `c9d405a`. El registro del merge esta en L91 del feature doc y en L15 del doc del programa.
