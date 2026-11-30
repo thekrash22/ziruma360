@@ -12,7 +12,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
-| T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | `bb59dfe` + `73b6719` + `68abd50` (corrección) + `c4f2a91` (registro) | Cerrada en código: ronda nativa APROBADA, luego una **corrección** de 140 líneas (dos CRITICAL) aplicada y verificada (suite 888/3.217). La **línea de revisión quedó escalada** (el validador dirigido no pudo inspeccionar el candidato congelado: no emitió veredicto); falta la disposición del mantenedor. PR #44 |
+| T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | `bb59dfe` + `73b6719` + `68abd50` (corrección) + `30b6dc4` (registro) | Cerrada en código: ronda nativa APROBADA, luego una **corrección** de 140 líneas (dos CRITICAL) aplicada y verificada (suite 888/3.217). La **línea de revisión quedó escalada** (el validador dirigido no pudo inspeccionar el candidato congelado: no emitió veredicto); falta la disposición del mantenedor. PR #44 |
 | T35 | S128, S129, S130 | Pisos (`floor.*`) | `feat/floor-surface` | pendiente | Pendiente |
 | T36 | S128, S129, S130 | Apartamentos (sub-recurso de la unidad) | `feat/apartment-surface` | pendiente | Pendiente |
 | T37 | S128, S129, S130 | Anexos (vínculo con vigencia) | `feat/annex-surface` | pendiente | Pendiente |
