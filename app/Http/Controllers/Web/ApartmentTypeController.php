@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -53,6 +54,17 @@ class ApartmentTypeController extends Controller
     ];
 
     /**
+     * Los topes de las caracteristicas.
+     *
+     * Las caracteristicas son texto libre en el formulario: sin un tope, un
+     * actor con permiso de escritura podria meter un bloque enorme en una
+     * sola fila (el `jsonb` no tiene limite).
+     */
+    private const FEATURES_MAX_ITEMS = 50;
+
+    private const FEATURES_MAX_LENGTH = 4000;
+
+    /**
      * Listado de las tipologias del conjunto activo.
      *
      * El listado exige `building.view` en el conjunto activo: sin el
@@ -63,13 +75,13 @@ class ApartmentTypeController extends Controller
         $this->authorizeViewAny($request);
 
         $apartmentTypes = ApartmentType::query()
-            ->when($request->search, function ($query, $search) {
+            ->when($this->filterText($request->query('search')), function ($query, $search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('name', 'like', "%{$search}%")
                         ->orWhere('code', 'like', "%{$search}%");
                 });
             })
-            ->when($request->status, function ($query, $status) {
+            ->when($this->filterText($request->query('status')), function ($query, $status) {
                 $query->where('status', $status);
             })
             ->orderBy('code')
@@ -412,34 +424,52 @@ class ApartmentTypeController extends Controller
         }
 
         if (is_array($value)) {
+            if (count($value) > self::FEATURES_MAX_ITEMS) {
+                throw ValidationException::withMessages([
+                    'features' => 'Las caracteristicas admiten hasta '.self::FEATURES_MAX_ITEMS.' elementos.',
+                ]);
+            }
+
             return $value;
         }
 
         if (is_string($value)) {
+            // El texto de las caracteristicas tiene un tope: sin el, un actor
+            // con permiso de escritura podria meter un bloque enorme en una
+            // sola fila.
+            if (mb_strlen($value) > self::FEATURES_MAX_LENGTH) {
+                throw ValidationException::withMessages([
+                    'features' => 'Las caracteristicas admiten hasta '.self::FEATURES_MAX_LENGTH.' caracteres.',
+                ]);
+            }
+
             $decoded = json_decode($value, true);
 
             if (is_array($decoded)) {
-                return $decoded;
+                return $this->normalizeFeatures($decoded);
             }
 
-            $lines = array_values(array_filter(
-                array_map('trim', preg_split('/[\r\n,]+/', $value) ?: []),
-                static fn (string $line): bool => $line !== ''
-            ));
+            $lines = $this->featureLines($value);
 
             if ($lines === []) {
                 return null;
             }
 
+            if (count($lines) > self::FEATURES_MAX_ITEMS) {
+                throw ValidationException::withMessages([
+                    'features' => 'Las caracteristicas admiten hasta '.self::FEATURES_MAX_ITEMS.' elementos.',
+                ]);
+            }
+
             $map = [];
 
             foreach ($lines as $line) {
-                if (! preg_match('/^([^:]+):\s*(.*)$/', $line, $matches)) {
+                if (! $line['map']) {
                     // Una linea sin "clave: valor": la lista es una lista.
-                    return $lines;
+                    return array_column($lines, 'value');
                 }
 
-                $map[trim($matches[1])] = $this->castFeatureValue(trim($matches[2]));
+                $map[$line['key']] = $this->castFeatureValue($line['value']);
             }
 
             return $map;
@@ -449,10 +479,66 @@ class ApartmentTypeController extends Controller
     }
 
     /**
-     * El valor de una caracteristica escrita como texto.
+     * Las lineas de las caracteristicas, con su forma.
+     *
+     * Una linea con "clave: valor" es una entrada del mapa; una linea suelta
+     * es un elemento de la lista. El texto se parte por lineas (y por comas
+     * dentro de una linea suelta), **nunca dentro de un JSON**: un valor
+     * como `{"largo":10,"ancho":5` se parte por la coma y se deforma.
+     *
+     * @return array<int, array{map: bool, key: string, value: string}>
      */
-    protected function castFeatureValue(string $value): bool|int|float|string
+    protected function featureLines(string $value): array
     {
+        $lines = [];
+
+        foreach (preg_split('/[\r\n]+/', $value) ?: [] as $raw) {
+            $raw = trim($raw);
+
+            if ($raw === '') {
+                continue;
+            }
+
+            if (preg_match('/^([^:]+):\s*(.*)$/', $raw, $matches)) {
+                $lines[] = [
+                    'map' => true,
+                    'key' => trim($matches[1]),
+                    'value' => trim($matches[2]),
+                ];
+
+                continue;
+            }
+
+            foreach (explode(',', $raw) as $item) {
+                $item = trim($item);
+
+                if ($item !== '') {
+                    $lines[] = ['map' => false, 'key' => '', 'value' => $item];
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * El valor de una caracteristica escrita como texto.
+     *
+     * Un valor que es JSON (un objeto o una lista anidada) conserva su
+     * estructura: la pantalla lo escribe con `JSON.stringify` y aqui se
+     * vuelve a leer, de modo que editar una tipologia no deforma sus
+     * caracteristicas.
+     */
+    protected function castFeatureValue(string $value): mixed
+    {
+        if (str_starts_with($value, '{') || str_starts_with($value, '[')) {
+            $decoded = json_decode($value, true);
+
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
         return match (strtolower($value)) {
             'true' => true,
             'false' => false,
@@ -487,6 +573,54 @@ class ApartmentTypeController extends Controller
     }
 
     /**
+     * A donde vuelve el boton "Volver" de la pagina de error.
+     *
+     * La pagina anterior la decide el cliente (la cabecera `Referer`), asi
+     * que **no se refleja tal cual**: un enlace a un host ajeno (o a un
+     * esquema que no sea http) en una pagina de la aplicacion es un
+     * redirect abierto. Solo se vuelve si es del mismo origen; si no, al
+     * listado.
+     */
+    protected function safeBackUrl(): string
+    {
+        $fallback = route('apartment-types.index');
+        $previous = url()->previous();
+
+        if (! is_string($previous) || $previous === '') {
+            return $fallback;
+        }
+
+        $base = rtrim(url('/'), '/');
+
+        return str_starts_with($previous, $base.'/') || $previous === $base
+            ? $previous
+            : $fallback;
+    }
+
+    /**
+     * Un filtro del listado, limpio.
+     *
+     * Un parametro de consulta puede llegar como lista (una URL mal formada
+     * o manipulada): un filtro se aplica como texto, y lo que no es texto no
+     * es un filtro. Ademas el texto tiene un tope: no es una consulta de
+     * busqueda que deba llevar el limite de la base.
+     */
+    protected function filterText(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        return mb_substr($value, 0, 100);
+    }
+
+    /**
      * La pagina de error de la puerta (422).
      *
      * El mensaje es del dominio y la pagina ofrece el camino de vuelta: el
@@ -494,7 +628,7 @@ class ApartmentTypeController extends Controller
      */
     protected function errorPage(string $message): string
     {
-        $back = htmlspecialchars(url()->previous(), ENT_QUOTES, 'UTF-8');
+        $back = htmlspecialchars($this->safeBackUrl(), ENT_QUOTES, 'UTF-8');
         $safe = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
 
         return <<<HTML

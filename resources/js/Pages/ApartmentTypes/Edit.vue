@@ -27,15 +27,22 @@ const props = defineProps<PageProps>();
 
 // Las caracteristicas se escriben una por linea: el servidor las guarda
 // como lista (o como mapa, si todas las lineas son "clave: valor").
+//
+// Un valor que no es un escalar (un objeto o una lista anidada) se escribe
+// como JSON: si se interpolara tal cual, un objeto se volveria el texto
+// "[object Object]" y al guardar la tipologia se deformaria su dato.
+const featureValueToText = (value: unknown): string =>
+  typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+
 const featuresToText = (features: ApartmentType['features']): string => {
   if (!features) return '';
 
   if (Array.isArray(features)) {
-    return features.join('\n');
+    return features.map(featureValueToText).join('\n');
   }
 
   return Object.entries(features)
-    .map(([key, value]) => `${key}: ${value}`)
+    .map(([key, value]) => `${key}: ${featureValueToText(value)}`)
     .join('\n');
 };
 

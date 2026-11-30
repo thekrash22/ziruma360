@@ -638,6 +638,104 @@ class ApartmentTypeSurfaceTest extends CoreTestCase
      * Miembro activo con un rol propio del conjunto que concede solo las
      * claves indicadas (ninguna, si la lista esta vacia).
      */
+    // ==================== Los limites de la superficie ====================
+
+    public function test_the_error_page_does_not_reflect_an_external_return_url(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.create']);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // El `Referer` lo manda el cliente: si la pagina de error lo refleja
+        // tal cual, convierte un enlace de la aplicacion en un redirect
+        // abierto. La 422 sale de un codigo duplicado.
+        $this->makeType($complex, 'T1', 'Tipologia');
+
+        $response = $this->actingAs($member)
+            ->withHeaders(['Referer' => 'https://otro-sitio.example/engano'])
+            ->post('/apartment-types', [
+                'code' => 'T1',
+                'name' => 'Tipologia duplicada',
+            ]);
+
+        $response->assertStatus(422);
+
+        $content = (string) $response->getContent();
+
+        $this->assertStringNotContainsString('otro-sitio.example', $content);
+        $this->assertStringContainsString('apartment-types', $content);
+    }
+
+    public function test_the_features_have_a_limit(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.create']);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->post('/apartment-types', [
+            'code' => 'T1',
+            'name' => 'Tipologia',
+            'features' => str_repeat("clave: valor\n", 200),
+        ]);
+
+        $this->assertContains($response->status(), [302, 422]);
+
+        $this->assertDatabaseMissing('apartment_types', [
+            'residential_complex_id' => $complex->id,
+            'code' => 'T1',
+        ]);
+    }
+
+    public function test_editing_a_type_keeps_its_nested_features(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view', 'building.edit']);
+        $type = $this->makeType($complex, 'T1', 'Tipologia', [
+            'features' => ['medidas' => ['largo' => 10, 'ancho' => 5]],
+        ]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->put("/apartment-types/{$type->uuid}", [
+            'code' => 'T1',
+            'name' => 'Tipologia renombrada',
+            'features' => 'medidas: {"largo":10,"ancho":5}',
+        ]);
+
+        $response->assertRedirect();
+
+        $features = $type->fresh()->features;
+
+        $this->assertSame(['medidas' => ['largo' => 10, 'ancho' => 5]], $features);
+        $this->assertSame('Tipologia renombrada', $type->fresh()->name);
+    }
+
+    public function test_the_listing_survives_a_malformed_filter(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view']);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // Un filtro que llega como lista no es un filtro: no puede romper la
+        // pagina con un error de base.
+        $this->actingAs($member)->get('/apartment-types?search[]=x&status[]=y')->assertOk();
+    }
+
+    public function test_the_listing_searches_a_code_that_is_zero(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['building.view']);
+        $this->makeType($complex, '0', 'Tipologia cero');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->get('/apartment-types?search=0');
+
+        $response->assertOk();
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('apartmentTypes.data', 1)
+            ->where('apartmentTypes.data.0.code', '0')
+        );
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();

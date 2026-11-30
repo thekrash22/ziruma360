@@ -61,13 +61,18 @@ const getStatusColor = (status: string) => {
 const featuresText = (features: ApartmentType['features']): string => {
   if (!features) return '-';
 
+  // Un valor que no es un escalar se muestra como JSON: interpolado tal
+  // cual, un objeto se veria como "[object Object]".
+  const valueToText = (value: unknown): string =>
+    typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+
   if (Array.isArray(features)) {
-    return features.length > 0 ? features.join(', ') : '-';
+    return features.length > 0 ? features.map(valueToText).join(', ') : '-';
   }
 
   const entries = Object.entries(features);
   return entries.length > 0
-    ? entries.map(([key, value]) => `${key}: ${value}`).join(', ')
+    ? entries.map(([key, value]) => `${key}: ${valueToText(value)}`).join(', ')
     : '-';
 };
 
