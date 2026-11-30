@@ -327,6 +327,7 @@ final class AuditTrail
             'CommonArea' => 'Área común',
             'CommonPropertyExclusiveUseAssignment' => 'Uso exclusivo',
             'Apartment' => 'Apartamento',
+            'ResidentialComplexModule' => 'Modulo del conjunto',
             'ApartmentType' => 'Tipo de apartamento',
             'ParkingFacility' => 'Instalación de parqueo',
             'ParkingSpace' => 'Unidad de parqueo',

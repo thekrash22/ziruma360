@@ -38,11 +38,11 @@ use Illuminate\Support\Str;
 use LogicException;
 
 /**
- * Audit coverage of the seven domains (specs S97, S98, S99 and S104 a/b/f).
+ * Audit coverage of the eight domains (specs S97, S98, S99 and S104 a/b/f).
  *
- * The seven audited domains are: the complex itself (its policies live in
- * `settings`), the memberships, the roles, the ownership, the occupants and
- * the physical structure.
+ * The eight audited domains are: the complex itself (its policies live in
+ * `settings`), the memberships, the roles, the ownership, the occupants, the
+ * physical structure and the modules of the complex.
  */
 class AuditDomainCoverageTest extends CoreTestCase
 {

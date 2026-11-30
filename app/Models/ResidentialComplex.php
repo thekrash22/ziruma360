@@ -280,6 +280,10 @@ class ResidentialComplex extends Model
      * A core module is always enabled: the invariant is kept here, not only
      * in the route, so the stored state and the detail cannot diverge.
      *
+     * The write goes through the model, one row at a time (spec S119): a
+     * mass update over the relation skips the model events and the change
+     * of state would leave no trail.
+     *
      * @throws \LogicException when the module is a core one
      */
     public function disableModule(ComplexModule $module): void
@@ -290,6 +294,9 @@ class ResidentialComplex extends Model
 
         $this->modules()
             ->byModule($module->value)
-            ->update(['enabled' => false]);
+            ->get()
+            ->each(function (ResidentialComplexModule $row): void {
+                $row->update(['enabled' => false]);
+            });
     }
 }
