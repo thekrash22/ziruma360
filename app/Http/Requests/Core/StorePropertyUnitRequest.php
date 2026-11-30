@@ -73,10 +73,15 @@ class StorePropertyUnitRequest extends FormRequest
             }
 
             if ($floorId !== null) {
-                $floor = BuildingFloor::withoutGlobalScope('complex')->find((int) $floorId);
+                $floor = BuildingFloor::query()->find((int) $floorId);
 
                 if ($floor === null) {
                     $validator->errors()->add('building_floor_id', 'El piso no existe.');
+                } elseif ((int) $floor->resolveComplexId() !== (int) $complexId) {
+                    // The isolation of the floors is explicit: the floor is
+                    // read straight from the table and its complex (the one
+                    // of its building) is compared with the active one.
+                    $validator->errors()->add('building_floor_id', 'El piso no pertenece al conjunto activo.');
                 } elseif ($buildingId === null) {
                     $validator->errors()->add('building_floor_id', 'Indica el edificio al que pertenece el piso.');
                 } elseif ((int) $floor->building_id !== (int) $buildingId) {

@@ -9,9 +9,11 @@ use App\Models\Building;
 use App\Models\BuildingFloor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class BuildingController extends Controller
 {
@@ -254,7 +256,25 @@ class BuildingController extends Controller
             ];
         }
 
-        BuildingFloor::insert($floors);
+        // The floors are written through the model: the bulk insert skipped
+        // the model events, so the floors had no uuid, no complex and no
+        // trail (spec S106). The whole range is written inside a
+        // transaction: the bulk insert it replaced was a single statement,
+        // and writing the floors one by one would leave the floors written
+        // before a failure committed, so a failed generation would report a
+        // failure and leave a half-built building.
+        try {
+            DB::transaction(function () use ($floors): void {
+                foreach ($floors as $floor) {
+                    BuildingFloor::create($floor);
+                }
+            });
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('buildings.show', $building->uuid)
+                ->withErrors(['floors' => 'No se pudieron generar los pisos: el rango ya existe o la escritura falló.']);
+        }
 
         return redirect()->route('buildings.show', $building->uuid)
             ->with('success', count($floors).' pisos creados exitosamente.');
