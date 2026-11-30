@@ -3,16 +3,19 @@
 Documento vivo (indice). La especificacion y el log completo viven en `odd/tasks/ziruma360-core-audit-decisiones.md`.
 
 ## Estado
-- **Abierto el 2026-11-30** con las dos decisiones que el usuario tomo sobre el programa de deudas: **D-10** (si, auditar el cambio de estado de un modulo del conjunto) y **D-11** (si, reducir el snapshot del CSV descargable a un resumen).
+- **Cerrado el 2026-11-30** con las dos decisiones que el usuario tomo sobre el programa de deudas: **D-10** (si, auditar el cambio de estado de un modulo del conjunto) y **D-11** (si, reducir el snapshot del CSV descargable a un resumen).
 - Rama base: `stg` (`c9d405a`)
 - Specs: S117-S123
+- Commits: T31 `18ebb94` (rama `feat/audit-module-state`), T32 `a174b7e` (rama `feat/audit-export-summary`, encadenada sobre T31)
+- Suite completa al cierre: **819 tests / 2915 assertions, OK**; Pint PASS (268 archivos)
+- Assess nativo de las dos unidades: riesgo medium, `reviewDue: false` (`under_budget`) -> sin ronda nativa en ninguna de las dos
 - Depende de: el programa de deudas (T25-T30), mergeado en `stg` (PR #32 a #37)
 
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | Estado |
 | --- | --- | --- | --- | --- | --- |
 | T31 | S117, S118, S119, S120 | El estado y los ajustes de un modulo del conjunto dejan traza; la siembra no; ningun camino puede esquivarla | `feat/audit-module-state` | `18ebb94` | Cerrada: RED/GREEN en las cuatro specs, suite 815/2.899, Pint PASS; assess nativo medium / `reviewDue: false` (`under_budget`), sin ronda nativa |
-| T32 | S121, S122, S123 | El CSV descargable publica un resumen (nombres de atributos) en vez de los valores del snapshot | `feat/audit-export-summary` | pendiente (sin commit: working tree) | Cerrada: RED/GREEN en las tres specs, suite 819/2.915, Pint PASS |
+| T32 | S121, S122, S123 | El CSV descargable publica un resumen (nombres de atributos) en vez de los valores del snapshot | `feat/audit-export-summary` | `a174b7e` | Cerrada: RED/GREEN en las tres specs, suite 819/2.915, Pint PASS; assess nativo medium / `reviewDue: false` (`under_budget`), sin ronda nativa |
 
 ## Decisiones del usuario
 - D-10: "Sí, auditarlo" — el cambio de estado de un modulo del conjunto debe auditarse
