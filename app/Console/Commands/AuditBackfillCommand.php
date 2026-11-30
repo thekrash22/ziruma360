@@ -118,6 +118,11 @@ class AuditBackfillCommand extends Command
     /**
      * Fills the complex of a table from the complex of its relation.
      *
+     * The statement is written with a correlated subquery and an `EXISTS`
+     * guard instead of the `UPDATE ... SET ... FROM` of PostgreSQL: the
+     * command has to work on any engine that supports the database
+     * (spec S108).
+     *
      * @param  string  $table  The audited table.
      * @param  string  $relationTable  The table that holds the relation.
      * @param  string  $foreignKey  The foreign key of the relation.
@@ -125,14 +130,18 @@ class AuditBackfillCommand extends Command
     private function backfillFromRelation(string $table, string $relationTable, string $foreignKey): int
     {
         return (int) DB::update(sprintf(
-            'UPDATE %s SET residential_complex_id = %s.residential_complex_id FROM %s WHERE %s.%s = %s.id AND %s.residential_complex_id IS NULL AND %s.residential_complex_id IS NOT NULL',
+            'UPDATE %s SET residential_complex_id = (SELECT %s.residential_complex_id FROM %s WHERE %s.id = %s.%s) WHERE %s.residential_complex_id IS NULL AND EXISTS (SELECT 1 FROM %s WHERE %s.id = %s.%s AND %s.residential_complex_id IS NOT NULL)',
+            $table,
+            $relationTable,
+            $relationTable,
+            $relationTable,
+            $table,
+            $foreignKey,
             $table,
             $relationTable,
             $relationTable,
             $table,
             $foreignKey,
-            $relationTable,
-            $table,
             $relationTable
         ));
     }

@@ -22,8 +22,8 @@ Cierra las deudas que las unidades T22a, T22c, T22d y T23 dejaron registradas, s
 | ID | Specs | Route | Commit |
 | --- | --- | --- | --- |
 | T25 | S105, S106 | Inline (rama `fix/audit-debt-integrity`, desde `stg`) | `6a4de9d` |
-| T26 | S107, S108 | Inline (rama `fix/audit-debt-cost`, encadenada sobre T25) | `pendiente` |
-| T27 | S109 | Inline (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
+| T26 | S107, S108 | Delegado a `gentle-ai-worker` (rama `fix/audit-debt-cost`, encadenada sobre T25) | `246c1c2` |
+| T27 | S109 | Delegado a `gentle-ai-worker` (rama `feat/audit-export`, encadenada sobre T26) | `pendiente` |
 | T28 | S110 | Inline (rama `feat/complex-modules`, encadenada sobre T27) | `pendiente` |
 | T29 | S111, S112, S116 | Inline (rama `fix/bootstrap-command`, encadenada sobre T28) | `pendiente` |
 | T30 | S113, S114, S115 | Inline (rama `fix/membership-roles-debts`, encadenada sobre T29) | `pendiente` |
@@ -53,3 +53,42 @@ Evidencia final de T25: suite completa **731 tests / 2386 assertions, OK** (desp
 Tercera ronda nativa (la que el RDD pidio sobre el candidato ya commiteado): lineage `review-dcc092b557c1abe0`, **APROBADA con correccion**. Hallazgo **CRITICAL** `R3-user-delete-partial-state` (`app/Models/User.php:45-50`): "Deleting a user can leave a partially deleted membership set because the new callback deletes memberships individually without an atomic transaction." Es real: el callback borra las membresias una a una y un fallo en medio dejaba el conjunto a medias. Correccion: `User::delete()` envuelve el borrado en `DB::transaction`, asi que las membresias y la fila del usuario se borran juntas o no se borra ninguna. RED observado (sin la transaccion, la primera membresia queda borrada y la segunda falla); `test_a_failed_user_deletion_leaves_every_membership_in_place` lo fija. Plan de correccion de 71 lineas de diff (presupuesto 200) y validacion dirigida por el proveedor: APROBADA, autoridad quemada (`native-approved-acknowledgement-completed`).
 
 Entrega de T25: rama `fix/audit-debt-integrity` (base `stg` `a70636d`), commits `9875cb3` (contrato del programa), `6a4de9d` (implementacion), `dc7daf4` (evidencia), `0416392` (borrado masivo de usuarios) y `bb15289` (generacion atomica y cobertura multi conjunto). PR **#32** contra `stg`: https://github.com/thekrash22/ziruma360/pull/32. El merge es decision del usuario.
+
+**L5.** T26 (S107, S108), alcance y criterios de aceptacion. La traza se sigue escribiendo **sincrona**, dentro de la misma operacion que la cambio (sin cola): el trabajo es que cada traza cueste menos consultas.
+
+Criterios de aceptacion de S107:
+- Se **mide** el coste por traza antes y despues (numero de consultas de base de datos por escritura auditada), y la medicion queda en el Log.
+- Una escritura auditada de uno de los siete dominios ejecuta **como maximo 4 consultas** de base de datos (la propia escritura del modelo + la escritura de la traza; hoy paga tambien la resolucion repetida del actor y del request).
+- La traza sigue siendo completa: actor, `occurred_at`, `before_data`, `after_data`, conjunto del modelo auditado y redaccion de los valores sensibles (spec §1.6). La optimizacion no puede recortar campos de la traza.
+- La optimizacion no puede cambiar el comportamiento observable: las mismas pruebas de T22d y de T25 tienen que seguir pasando.
+
+Criterios de aceptacion de S108:
+- El comando `z360:audit-backfill` no usa SQL especifico de PostgreSQL: el `UPDATE ... SET ... FROM` se sustituye por una forma que funciona en cualquier motor.
+- El comando se ejecuta **sobre SQLite en memoria** en una prueba y devuelve el mismo resultado (filled, platform, orphans) que sobre PostgreSQL.
+- Los codigos de salida se conservan: 0 sin huerfanos reales, 1 si quedan.
+
+Regla de trabajo: TDD con RED y GREEN observables (la medicion de RED es el numero de consultas antes del arreglo, y la prueba de SQLite es RED mientras el comando use `UPDATE ... FROM`), la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS.
+
+**L6.** T26 (S107, S108), implementacion y evidencia. La traza se sigue escribiendo **sincrona** (sin cola): lo que baja es el coste por traza.
+
+- **Medicion (worker, `DB::listen`):** la traza ya escribia **1 sola consulta** (el `insert` en `audit_logs`), asi que el presupuesto de 4 consultas **ya se cumplia en la base** (2 por escritura, 3 cuando el modelo resuelve su conjunto con una consulta). El coste real estaba en CPU: la hidratacion del modelo Eloquent, el ciclo de eventos y el doble trabajo de los casts. Por 1000 trazas en el mismo proceso: antes 423,2 / 427,6 / 438,6 ms (≈ 0,42-0,44 ms por traza), despues 298,0 / 295,8 / 286,2 ms (≈ 0,29 ms por traza): **≈ -32 %**. El RED real de S107 es el ciclo de vida del modelo (`eloquent.creating: App\Models\AuditLog` / `eloquent.created`), no el numero de consultas; la prueba de consultas queda como guardia del criterio.
+- **Cambios:** `AuditLog::createLog()` escribe la fila con `DB::table('audit_logs')->insertGetId($attributes, 'id')` (sin hidratacion, sin casts, sin eventos) y devuelve el modelo con los valores ya escritos (sin volver a la base); el actor se resuelve **una vez** (`resolveActorId()`, antes `auth()->id()` se llamaba dos veces) y el request **una vez** (antes tres llamadas `request()->...`); los snapshots se codifican con `Json::encode` (mismos flags que el cast `array`, con `JsonEncodingException` si falla). `Auditable::auditSnapshot()` lee `getCasts()` **una vez** por snapshot (antes una vez por atributo) y busca los excluidos y los sensibles por clave (`array_flip` + `isset`) en vez de `in_array` por atributo. El `UPDATE ... SET ... FROM` del backfill paso a `UPDATE ... SET col = (SELECT ...) ... AND EXISTS (SELECT 1 ...)`, portable.
+- **La traza conserva todo:** actor, `occurred_at`, `before_data`, `after_data`, conjunto del modelo auditado y redaccion (`[redacted]`, clave visible). Los eventos `creating`/`created` de `AuditLog` ya no se disparan: no hay observers de `AuditLog` en la aplicacion y queda fijado por prueba.
+- **Backfill portable:** el comando corre sobre SQLite en memoria (conexion configurada en runtime, sin tocar la configuracion del proyecto) y devuelve el mismo resultado que sobre PostgreSQL (filled / platform / orphans), con los codigos de salida 0 y 1. El test de contrato de portabilidad del SQL es el RED de S108 (con el `UPDATE ... FROM` restaurado, el UPDATE ejecutado era `UPDATE building_floors SET residential_complex_id = buildings.residential_complex_id FROM buildings WHERE ...`). El huerfano sobre PostgreSQL sigue cubierto por `AuditDomainCoverageTest::test_the_backfill_command_lists_the_orphans_it_cannot_resolve` (no se toca: medirlo en PostgreSQL exige `ALTER TABLE ... DROP CONSTRAINT`, que toma un lock de relacion y fue la causa del deadlock con procesos concurrentes); sobre SQLite si se prueba (exit 1 + `building_floors: id=... building_id=987654`).
+- **RED observados:** (1) con el `AuditLog` original restaurado, `test_the_trail_is_written_without_the_lifecycle_of_the_audit_model` falla con `+ ['eloquent.creating: App\Models\AuditLog', 'eloquent.created: App\Models\AuditLog']`; (2) con el `UPDATE ... FROM` restaurado, `test_the_backfill_command_does_not_use_the_postgresql_update_from_syntax` falla.
+- **Evidencia:** focal `AuditCostTest` + `AuditBackfillCommandTest` + `AuditDomainCoverageTest` + `AuditLogSurfaceTest` + `AuditDebtIntegrityTest` + `AuditTrailPageTest`: **OK (89 tests, 406 assertions)**. Suite completa verificada por el padre: **745 tests / 2463 assertions, OK** (base previa 734). Pint: PASS (262 archivos). Ronda nativa del work unit: lineage `review-f7fc6aa4ce444c00` (base `09a0a7f`, `committedOnly: true`), **APROBADA** con autoridad quemada. Verificacion independiente: subagente `gentle-ai-verify`, task `mx0romsa-3-u3r8`.
+- **Nota de proceso:** el worker se trabo en un deadlock de PostgreSQL sobre `z360_test` (cuatro conexiones "idle in transaction" de `RefreshDatabase` bloqueando a las demas con locks de relacion). Se liberaron las conexiones colgadas y se le indico que no abra una segunda conexion a la base de pruebas dentro de un test.
+
+**L7.** T27 (S109), alcance y criterios de aceptacion. La superficie de lectura ofrece filtro por actor y exporta la traza filtrada a un archivo.
+
+Criterios de aceptacion:
+- **Filtro por actor:** la API y la web filtran por actor (`actor_user_id`) con la misma puerta (`complex.view_audit`) y el mismo aislamiento por conjunto que el listado. El actor se ofrece como filtro con la lista de actores que **de verdad** aparecen en la trail del conjunto activo (no una lista hardcodeada), como ya se hace con los tipos de entidad.
+- **Export:** la superficie de lectura exporta a **CSV** la trail filtrada (los mismos filtros del listado, incluido el actor). El export no es una superficie de escritura: no modifica ni borra trazas.
+- Mismo aislamiento: el export solo puede exportar la trail del conjunto activo; una trail de otro conjunto no se exporta ni se cuenta.
+- Misma puerta: sin `complex.view_audit` el export responde 403, nunca un archivo vacio.
+- **Tope:** el export esta acotado a **10.000 filas**. Si el conjunto filtrado supera el tope, la respuesta explica que hay que acotar los filtros (no se exporta un archivo truncado en silencio).
+- **Columnas:** las del listado (`occurred_at`, `action`, `entity_type`, `entity_id`, `correlation_id`, actor por id y nombre, `before_data`, `after_data`), mas una fila de cabecera. El actor se expone por id y nombre, nunca por correo: la trail no publica datos de contacto (mismo criterio que `AuditLogResource`).
+- La web ofrece el export con los filtros de la pantalla aplicados; la API lo ofrece en `GET /api/v1/core/audit-logs/export` (CSV), con la misma paginacion de filtros del listado.
+- La API sigue siendo de solo lectura: no hay ruta para modificar ni borrar trazas.
+
+Regla de trabajo: TDD con RED y GREEN observables, la suite completa sobre PostgreSQL sin reduccion de cobertura, y Pint PASS. La verificacion del filtro por actor tiene que comprobar que un actor de otro conjunto no se ofrece como filtro y que filtrar por un actor sin trazas devuelve una lista vacia (no un 403 ni un error).

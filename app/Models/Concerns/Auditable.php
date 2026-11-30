@@ -206,16 +206,21 @@ trait Auditable
      */
     public function auditSnapshot(array $attributes): array
     {
-        $excluded = $this->getAuditExcludedAttributes();
-        $sensitive = $this->auditSensitiveAttributes();
+        // The excluded and the sensitive attributes are looked up by key
+        // (not scanned on every attribute) and the casts are read once per
+        // snapshot: the trail is the hot path of every audited write
+        // (spec S107).
+        $excluded = array_flip($this->getAuditExcludedAttributes());
+        $sensitive = array_flip($this->auditSensitiveAttributes());
+        $casts = $this->getCasts();
         $snapshot = [];
 
         foreach ($attributes as $key => $value) {
-            if (in_array($key, $excluded, true)) {
+            if (isset($excluded[$key])) {
                 continue;
             }
 
-            if (in_array($key, $sensitive, true)) {
+            if (isset($sensitive[$key])) {
                 // The value never reaches the snapshot, but the key stays
                 // visible: the structure of the change (which fields changed)
                 // has to remain readable.
@@ -224,7 +229,7 @@ trait Auditable
                 continue;
             }
 
-            $snapshot[$key] = $this->auditValue($key, $value);
+            $snapshot[$key] = $this->auditValue($key, $value, $casts);
         }
 
         return $snapshot;
@@ -232,14 +237,16 @@ trait Auditable
 
     /**
      * Normalizes the value of an attribute for the snapshot.
+     *
+     * @param  array<string, string>|null  $casts  The casts of the model, already read.
      */
-    protected function auditValue(string $key, mixed $value): mixed
+    protected function auditValue(string $key, mixed $value, ?array $casts = null): mixed
     {
         if (! is_string($value)) {
             return $value;
         }
 
-        $casts = $this->getCasts();
+        $casts ??= $this->getCasts();
 
         if (! isset($casts[$key])) {
             return $value;
