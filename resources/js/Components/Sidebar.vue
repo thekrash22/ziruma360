@@ -64,6 +64,12 @@ const menuGroups: MenuGroup[] = [
         permission: 'building.view',
       },
       {
+        label: 'Pisos',
+        route: 'floors.index',
+        icon: 'grid',
+        permission: 'floor.view',
+      },
+      {
         label: 'Unidades',
         route: 'units.index',
         icon: 'door',
