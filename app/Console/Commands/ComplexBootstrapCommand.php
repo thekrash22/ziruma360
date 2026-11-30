@@ -38,12 +38,13 @@ class ComplexBootstrapCommand extends Command
         {--code= : Codigo unico del conjunto}
         {--admin-email= : Correo del administrador}
         {--admin-name= : Nombre del administrador}
-        {--admin-password= : Contrasena del administrador (obligatoria si la cuenta no existe todavia)}';
+        {--admin-password= : Contrasena del administrador (obligatoria si la cuenta no existe todavia)}
+        {--promote-existing : Confirmacion explicita para promover a administrador de plataforma una cuenta que ya existe (solo se nombra por correo)}';
 
     /**
      * @var string
      */
-    protected $description = 'Crea un conjunto en borrador con su administrador de plataforma (bootstrap del sistema)';
+    protected $description = 'Crea un conjunto en borrador con su administrador de plataforma (bootstrap del sistema). Promover una cuenta que ya existe exige --promote-existing';
 
     public function handle(): int
     {
@@ -83,6 +84,18 @@ class ComplexBootstrapCommand extends Command
         // La contrasena solo es obligatoria si la cuenta no existe todavia.
         if (! $user instanceof User && $password === '') {
             $this->error('La cuenta del administrador no existe todavia: --admin-password es obligatoria.');
+
+            return self::FAILURE;
+        }
+
+        // Promover a plataforma una cuenta que ya existe (y que solo se
+        // nombra por correo) es una elevacion de privilegios: exige la
+        // confirmacion explicita del operador. Sin ella no se crea nada.
+        if ($user instanceof User && ! $this->option('promote-existing')) {
+            $this->error(sprintf(
+                'La cuenta «%s» ya existe: promoverla a administrador de plataforma exige la confirmacion explicita (--promote-existing). No se creo nada.',
+                $email
+            ));
 
             return self::FAILURE;
         }
@@ -132,7 +145,13 @@ class ComplexBootstrapCommand extends Command
                 return ['complex' => $complex, 'admin' => $admin];
             });
         } catch (Throwable $exception) {
-            $this->error('No se pudo crear el conjunto: '.$exception->getMessage());
+            // El detalle crudo de una excepcion de base (SQL, tablas y
+            // columnas) no se vuelca en la consola: va al registro de la
+            // aplicacion. El operador ve que el bootstrap fallo y el
+            // detalle queda en el log.
+            report($exception);
+
+            $this->error('No se pudo crear el conjunto. Revisa el registro de la aplicacion para el detalle.');
 
             return self::FAILURE;
         }
