@@ -5,18 +5,20 @@ completo sin depender de la conversacion anterior.
 
 ## 1. Donde esta el estado
 
-- Rama de integracion: **`stg`** (commit `7d01ecb`; merges de los PR #24-#31, de los seis PR
-  del programa de deudas #32 a #37 y de los tres PR de las decisiones de auditoria #38 a #40).
-  `main` esta **252 commits atras** de `stg`: el promote `stg` -> `main` es una decision del
+- Rama de integracion: **`stg`** (commit `5b043a9`; merges de los PR #24-#31, de los seis PR
+  del programa de deudas #32 a #37, de los tres PR de las decisiones de auditoria #38 a #40 y
+  del PR #42 de las puertas de la estructura fisica).
+  `main` esta **261 commits atras** de `stg`: el promote `stg` -> `main` es una decision del
   usuario, pendiente.
 - Rama de trabajo: **ninguna**. Las seis ramas del programa de deudas (`fix/audit-debt-integrity`,
   `fix/audit-debt-cost`, `feat/audit-export`, `feat/complex-modules`, `fix/bootstrap-command`,
-  `fix/membership-roles-debts`) y las tres de las decisiones de auditoria
-  (`docs/debt-program-merge-record`, `feat/audit-module-state`, `feat/audit-export-summary`)
-  fueron mergeadas, borradas del remoto por el usuario y borradas en local.
+  `fix/membership-roles-debts`), las tres de las decisiones de auditoria
+  (`docs/debt-program-merge-record`, `feat/audit-module-state`, `feat/audit-export-summary`) y la
+  de las puertas (`feat/building-permissions`) fueron mergeadas, borradas del remoto por el
+  usuario y borradas en local.
 - Arbol limpio. Sin commits sin pushear.
-- Suite completa en verde contra PostgreSQL real: **819 pruebas / 2.915 assertions**
-  (`docker compose exec -T app php artisan test`). Pint limpio sobre 268 archivos.
+- Suite completa en verde contra PostgreSQL real: **851 pruebas / 3.071 assertions**
+  (`docker compose exec -T app php artisan test`). Pint limpio sobre 270 archivos.
 - **Feature doc (el contrato de todos los work units)**: `odd/tasks/ziruma360-core-admin.md`
   (specs S1-S104, Log L1-L91, tabla de Tasks y de pendientes). Espejo en
   `odd/ziruma360-core-admin/tasks.md`.
