@@ -7,7 +7,7 @@ Documento vivo (índice). La especificación y el log completo viven en `odd/tas
 - Rama base del programa: `stg` (`a70636d`) → cabeza tras el merge: `stg` (`c9d405a`)
 - Specs: S105-S116
 - Suite completa al cierre: **809 tests / 2860 assertions, OK**; Pint PASS (267 archivos). **Revalidada sobre el `stg` mergeado**: 809 tests / 2860 assertions, OK (106,89 s), PostgreSQL real.
-- Decisiones tomadas por el usuario (2026-11-30, registro L16 del doc del programa) y **ejecutadas** (L17): **D-10** — el cambio de estado de un modulo del conjunto **debe auditarse** (hoy no se audita) y **D-11** — el CSV descargable **reduce los snapshots a un resumen**, para no publicar datos personales en claro. Se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (T31 y T32, PR #39 y #40).
+- Decisiones tomadas por el usuario (2026-11-30, registro L16 del doc del programa) y **ejecutadas** (L17 y L18): **D-10** — el cambio de estado de un modulo del conjunto **debe auditarse** (hoy no se audita) y **D-11** — el CSV descargable **reduce los snapshots a un resumen**, para no publicar datos personales en claro. Se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.md` (T31 y T32), mergeados en `stg` con los PR #39 y #40 (merge final `7d01ecb`).
 
 ## Unidades
 | ID | Specs | Alcance | Rama | Commit | PR | Merge en `stg` | Estado |

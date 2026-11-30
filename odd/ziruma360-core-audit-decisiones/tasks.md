@@ -3,11 +3,11 @@
 Documento vivo (indice). La especificacion y el log completo viven en `odd/tasks/ziruma360-core-audit-decisiones.md`.
 
 ## Estado
-- **Cerrado el 2026-11-30** con las dos decisiones que el usuario tomo sobre el programa de deudas: **D-10** (si, auditar el cambio de estado de un modulo del conjunto) y **D-11** (si, reducir el snapshot del CSV descargable a un resumen).
-- Rama base: `stg` (`c9d405a`)
+- **Cerrado el 2026-11-30** con las dos decisiones que el usuario tomo sobre el programa de deudas: **D-10** (si, auditar el cambio de estado de un modulo del conjunto) y **D-11** (si, reducir el snapshot del CSV descargable a un resumen). Los tres PR (#38 docs, #39 T31, #40 T32) fueron **mergeados en `stg`** (merge final `7d01ecb`) y las ramas ya no existen.
+- Rama base: `stg` (`c9d405a`) → cabeza tras el merge: `stg` (`7d01ecb`)
 - Specs: S117-S123
-- Commits: T31 `18ebb94` (rama `feat/audit-module-state`), T32 `a174b7e` (rama `feat/audit-export-summary`, encadenada sobre T31)
-- Suite completa al cierre: **819 tests / 2915 assertions, OK**; Pint PASS (268 archivos)
+- Commits: T31 `18ebb94` (rama `feat/audit-module-state`), T32 `a174b7e` (rama `feat/audit-export-summary`, encadenada sobre T31), `a85a511` (registro de entrega)
+- Suite completa al cierre: **819 tests / 2915 assertions, OK**; Pint PASS (268 archivos). **Revalidada sobre el `stg` mergeado**: 819 / 2.915, OK (119,97 s), PostgreSQL real
 - Assess nativo de las dos unidades: riesgo medium, `reviewDue: false` (`under_budget`) -> sin ronda nativa en ninguna de las dos
 - Depende de: el programa de deudas (T25-T30), mergeado en `stg` (PR #32 a #37)
 

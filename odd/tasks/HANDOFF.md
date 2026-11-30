@@ -5,16 +5,18 @@ completo sin depender de la conversacion anterior.
 
 ## 1. Donde esta el estado
 
-- Rama de integracion: **`stg`** (commit `c9d405a`; merges de los PR #24-#31 y de los seis PR
-  del programa de deudas, #32 a #37). `main` esta **244 commits atras** de `stg`: el promote
-  `stg` -> `main` es una decision del usuario, pendiente.
+- Rama de integracion: **`stg`** (commit `7d01ecb`; merges de los PR #24-#31, de los seis PR
+  del programa de deudas #32 a #37 y de los tres PR de las decisiones de auditoria #38 a #40).
+  `main` esta **252 commits atras** de `stg`: el promote `stg` -> `main` es una decision del
+  usuario, pendiente.
 - Rama de trabajo: **ninguna**. Las seis ramas del programa de deudas (`fix/audit-debt-integrity`,
   `fix/audit-debt-cost`, `feat/audit-export`, `feat/complex-modules`, `fix/bootstrap-command`,
-  `fix/membership-roles-debts`) fueron mergeadas, borradas del remoto por el usuario y borradas
-  en local.
+  `fix/membership-roles-debts`) y las tres de las decisiones de auditoria
+  (`docs/debt-program-merge-record`, `feat/audit-module-state`, `feat/audit-export-summary`)
+  fueron mergeadas, borradas del remoto por el usuario y borradas en local.
 - Arbol limpio. Sin commits sin pushear.
-- Suite completa en verde contra PostgreSQL real: **809 pruebas / 2.860 assertions**
-  (`docker compose exec -T app php artisan test`). Pint limpio sobre 267 archivos.
+- Suite completa en verde contra PostgreSQL real: **819 pruebas / 2.915 assertions**
+  (`docker compose exec -T app php artisan test`). Pint limpio sobre 268 archivos.
 - **Feature doc (el contrato de todos los work units)**: `odd/tasks/ziruma360-core-admin.md`
   (specs S1-S104, Log L1-L91, tabla de Tasks y de pendientes). Espejo en
   `odd/ziruma360-core-admin/tasks.md`.
@@ -71,7 +73,7 @@ se ejecutaron en su propio programa, `odd/tasks/ziruma360-core-audit-decisiones.
 S117-S123): **T31** (D-10, el modulo del conjunto pasa a ser un dominio auditado, la siembra no
 escribe traza y ningun camino de escritura puede esquivarla) y **T32** (D-11, el CSV publica un
 resumen con los nombres de los atributos y ningun valor). Commits `18ebb94`, `a174b7e` y
-`a85a511`; PR #39 (T31, base `stg`) y PR #40 (T32, encadenada sobre el #39).
+`a85a511`; los tres PR fueron **mergeados en `stg`** el 2026-11-30 (#38 `38804e3`, #39 `8c3ca34`, #40 `7d01ecb`) y las ramas ya no existen.
 **Y una decision de entrega**: `stg` esta **244 commits adelante de `main`** (`main` sigue en
 `2864c2c`, PR #3). El promote de `stg` a `main` lo hace el usuario.
 
