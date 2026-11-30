@@ -1,0 +1,39 @@
+# Espejo: Ziruma360 — T24: las superficies que faltan del core
+
+Documento vivo (índice). La especificación y el log completo viven en `odd/tasks/ziruma360-core-t24-superficies.md`.
+
+## Estado
+- **Abierto el 2026-11-30** con el bloque de construcción de superficies: siete dominios del core tienen modelo y base de datos pero ninguna puerta por la que entrar.
+- Rama base: `stg` (`22c0376`)
+- Specs: S128-S132 (reglas del programa) y S133-S135 (piece 1)
+- Decisiones del usuario: **reutilizar las claves existentes** (el catálogo cerrado de 41 claves queda intacto) y **arrancar por tipologías** (el CRUD más barato, que desbloquea el selector de los apartamentos)
+- Riesgo del programa: item 3 (contrato: superficies nuevas) y item 2 en las piezas con alcance por recurso
+
+## Unidades
+| ID | Specs | Alcance | Rama | Commit | Estado |
+| --- | --- | --- | --- | --- | --- |
+| T34 | S133, S134, S135 | Tipologías: listado, alta, edición y desactivación, con su puerta y su aislamiento | `feat/apartment-types` | pendiente | En curso |
+| T35 | S128, S129, S130 | Pisos (`floor.*`) | `feat/floor-surface` | pendiente | Pendiente |
+| T36 | S128, S129, S130 | Apartamentos (sub-recurso de la unidad) | `feat/apartment-surface` | pendiente | Pendiente |
+| T37 | S128, S129, S130 | Anexos (vínculo con vigencia) | `feat/annex-surface` | pendiente | Pendiente |
+| T38 | S128, S129, S130 | Áreas comunes (sin reservas) | `feat/common-areas-surface` | pendiente | Pendiente |
+| T39 | S128, S129, S130 | Parqueaderos comunitarios (sin reservas ni asignación) | `feat/parking-surface` | pendiente | Pendiente |
+| T40 | S128, S129, S130 | Ocupantes (alcance por unidad, FUN-P01) | `feat/occupancy-surface` | pendiente | Pendiente |
+| T41 | S128, S129, S130 | Empleados (dos alcances) | `feat/employment-surface` | pendiente | Pendiente |
+| — | S132 | Uso exclusivo: **diferido** hasta D-07 | — | — | Diferido |
+
+## Reparto de permisos (decisión del usuario)
+- Tipologías → `building.view` / `building.create` / `building.edit` / `building.delete`
+- Pisos → `floor.view` / `floor.create` / `floor.edit` / `floor.delete`
+- Apartamentos y anexos → `unit.view` / `unit.edit` (con alcance de la unidad)
+- Áreas comunes → `building.view` / `building.edit`
+- Uso exclusivo → `building.edit` (UI mínima, diferido)
+- Parqueaderos comunitarios → `parking.manage` (escribir) / `building.view` (leer)
+- Ocupantes → `occupancy.view` / `occupancy.manage`
+- Empleados → `employment.view` / `employment.manage_complex` / `employment.manage_unit`
+
+## Fuera de este programa
+- `stay.*` (5), `access.*` (2) y `parking.assign` (1): del módulo de rentas cortas (§9)
+- Reservas de áreas comunes (§3.8) y asignación de parqueo con concurrencia (§3.10)
+- El uso exclusivo, hasta la decisión jurídica D-07
+- RN-P12 (política de acceso del empleado doméstico): diferida por el spec
