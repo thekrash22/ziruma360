@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Web\Core;
 
+use App\Enums\ApartmentOperationalStatus;
 use App\Enums\ComplexPermission;
 use App\Enums\PropertyUnitStatus;
 use App\Enums\PropertyUnitType;
 use App\Http\Controllers\Controller;
+use App\Models\Apartment;
+use App\Models\ApartmentType;
 use App\Models\Building;
 use App\Models\BuildingFloor;
 use App\Models\PropertyUnit;
@@ -158,6 +161,13 @@ class PropertyUnitController extends Controller
 
     /**
      * Detalle de la unidad con sus relaciones tipadas.
+     *
+     * La ficha trae tambien el **sub-recurso del apartamento** (spec S140):
+     * el apartamento es una extension 1:1 de la unidad y lo publica quien
+     * renderiza esta pagina, de modo que la ficha se abre con una sola
+     * peticion. Su escritura vive en `ApartmentController` (alta, edicion y
+     * desactivacion) y comparte con esta pagina la misma puerta: la de las
+     * unidades (`PropertyUnitPolicy`), con el alcance de la unidad.
      */
     public function show(Request $request, string $uuid): Response
     {
@@ -169,7 +179,7 @@ class PropertyUnitController extends Controller
 
         return Inertia::render('Units/Show', [
             'unit' => $this->detail($unit),
-        ] + $this->flashProps($request));
+        ] + $this->apartmentProps($request, $unit) + $this->flashProps($request));
     }
 
     /**
@@ -537,6 +547,122 @@ class PropertyUnitController extends Controller
                 'status_label' => $lease->status?->label(),
             ])->values()->all(),
         ]);
+    }
+
+    /**
+     * Las props del sub-recurso del apartamento (spec S140-S143).
+     *
+     * La ficha de la unidad es la unica pantalla del apartamento: aqui se
+     * publica el apartamento (o `null` si la unidad no tiene), las tipologias
+     * que ofrece el selector, los estados operativos del dominio y si el
+     * actor puede escribirlo.
+     *
+     * @return array<string, mixed>
+     */
+    protected function apartmentProps(Request $request, PropertyUnit $unit): array
+    {
+        $apartment = $unit->apartment()->first();
+
+        return [
+            'apartment' => $this->apartmentPayload($apartment),
+            'apartmentTypes' => $this->apartmentTypes($unit, $apartment),
+            'operationalStatuses' => $this->operationalStatuses(),
+            'canEditApartment' => $this->policy()->update($request->user(), $unit),
+        ];
+    }
+
+    /**
+     * La proyeccion del apartamento para la pantalla.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function apartmentPayload(?Apartment $apartment): ?array
+    {
+        if ($apartment === null) {
+            return null;
+        }
+
+        $type = $apartment->apartmentType;
+
+        return [
+            'uuid' => $apartment->uuid,
+            'apartment_type_id' => $apartment->apartment_type_id === null ? null : (int) $apartment->apartment_type_id,
+            'apartment_type' => $type === null ? null : [
+                'id' => (int) $type->id,
+                'code' => $type->code,
+                'name' => $type->name,
+            ],
+            'bedrooms' => (int) $apartment->bedrooms,
+            'bathrooms' => (int) $apartment->bathrooms,
+            'operational_status' => $apartment->operational_status?->value,
+            'operational_status_label' => $apartment->operational_status?->label(),
+            // El campo se muestra (spec S141) pero el core no lo edita: lo
+            // opera el modulo de rentas cortas (A-4).
+            'short_term_rental_enabled' => (bool) $apartment->short_term_rental_enabled,
+            'features' => $apartment->features,
+            'created_at' => $apartment->created_at?->toIso8601String(),
+            'updated_at' => $apartment->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Las tipologias que ofrece el selector (spec S140).
+     *
+     * Son las del **conjunto de la unidad** (las tipologias son de su conjunto,
+     * spec S134): las de otro conjunto no se ofrecen. El conjunto es el de la
+     * unidad (el verificado por el middleware), no el de la sesion.
+     *
+     * @return list<array{id: int, code: string, name: string}>
+     */
+    protected function apartmentTypes(PropertyUnit $unit, ?Apartment $apartment): array
+    {
+        $options = [];
+
+        $types = ApartmentType::query()
+            ->forComplex($unit->residential_complex_id)
+            ->orderBy('code')
+            ->get();
+
+        foreach ($types as $type) {
+            $options[] = [
+                'id' => (int) $type->id,
+                'code' => $type->code,
+                'name' => $type->name,
+            ];
+        }
+
+        // Si el apartamento ya apunta a una tipologia que no esta en el
+        // catalogo del conjunto, se ofrece igualmente: el dato no se deforma al
+        // guardar.
+        if ($apartment !== null && $apartment->apartment_type_id !== null) {
+            $current = $apartment->apartmentType;
+
+            if ($current !== null && ! collect($options)->contains('id', (int) $current->id)) {
+                $options[] = [
+                    'id' => (int) $current->id,
+                    'code' => $current->code,
+                    'name' => $current->name,
+                ];
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Los estados operativos publicados por la pantalla.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    protected function operationalStatuses(): array
+    {
+        return array_map(
+            fn (ApartmentOperationalStatus $status): array => [
+                'value' => $status->value,
+                'label' => $status->label(),
+            ],
+            ApartmentOperationalStatus::cases()
+        );
     }
 
     /**

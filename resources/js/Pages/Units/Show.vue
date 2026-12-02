@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ApartmentCard from '@/Components/ApartmentCard.vue';
 import { Head } from '@inertiajs/vue3';
 
 interface BuildingSummary {
@@ -71,8 +72,36 @@ interface Unit {
   updated_at: string | null;
 }
 
+interface ApartmentTypeOption {
+  id: number;
+  code: string;
+  name: string;
+}
+
+interface ApartmentPayload {
+  uuid: string;
+  apartment_type_id: number | null;
+  apartment_type: ApartmentTypeOption | null;
+  bedrooms: number;
+  bathrooms: number;
+  operational_status: string;
+  operational_status_label: string;
+  short_term_rental_enabled: boolean;
+  features: string[] | Record<string, unknown> | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
 interface PageProps {
   unit: Unit;
+  /**
+   * El apartamento es un sub-recurso de la unidad (spec S140): la ficha lo
+   * publica en sus props, asi que se abre con una sola peticion.
+   */
+  apartment: ApartmentPayload | null;
+  apartmentTypes: ApartmentTypeOption[];
+  operationalStatuses: Array<{ value: string; label: string }>;
+  canEditApartment: boolean;
   flash?: {
     success?: string;
     error?: string;
@@ -154,6 +183,15 @@ const formatDate = (dateString: string | null) => {
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Relations -->
       <div class="lg:col-span-2 space-y-6">
+        <!-- Apartamento (sub-recurso de la unidad, spec S140) -->
+        <ApartmentCard
+          :unit-uuid="props.unit.uuid"
+          :apartment="props.apartment"
+          :apartment-types="props.apartmentTypes"
+          :operational-statuses="props.operationalStatuses"
+          :can-edit="props.canEditApartment"
+        />
+
         <!-- Titularidades -->
         <div class="rounded-sm border border-stroke bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <h3 class="mb-4 text-sm font-semibold uppercase text-gray-500 dark:text-gray-400">

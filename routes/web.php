@@ -2,6 +2,7 @@
 
 use App\Enums\MembershipStatus;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Web\ApartmentController;
 use App\Http\Controllers\Web\ApartmentTypeController;
 use App\Http\Controllers\Web\AuditLogController;
 use App\Http\Controllers\Web\BuildingController;
@@ -164,6 +165,29 @@ Route::middleware('auth')->group(function () {
         Route::get('/units/{uuid}/edit', [PropertyUnitController::class, 'edit'])->name('units.edit');
         Route::put('/units/{uuid}', [PropertyUnitController::class, 'update'])->name('units.update');
         Route::delete('/units/{uuid}', [PropertyUnitController::class, 'destroy'])->name('units.destroy');
+
+        /*
+        | Apartments: sub-recurso de la unidad (spec §3.6, specs S140-S143).
+        |
+        | Los apartamentos son una extension 1:1 de una unidad
+        | (`UNIQUE(property_unit_id)`) y **no** tienen pantalla propia:
+        | viven en la ficha de la unidad (`Units/Show`), que publica el
+        | sub-recurso en sus props (`PropertyUnitController::show`). Aqui solo
+        | esta su **escritura**: alta, edicion y desactivacion.
+        |
+        | La puerta es la de las unidades (spec S128): `unit.edit` para
+        | escribir, **con el alcance de la unidad** (`PropertyUnitPolicy`): el
+        | propietario o el residente con permiso gestionan los de su unidad
+        | y el administrador del conjunto, todos.
+        |
+        | El aislamiento lo trae la unidad (spec S143): una unidad de otro
+        | conjunto es 404. Nada se borra (spec S130, S143): la baja es una
+        | **desactivacion** (`operational_status = inactive`) por POST a su
+        | propia ruta, y el recurso nunca se borra (un `DELETE` es 405).
+        */
+        Route::post('/units/{unit}/apartment', [ApartmentController::class, 'store'])->name('units.apartment.store');
+        Route::put('/units/{unit}/apartment', [ApartmentController::class, 'update'])->name('units.apartment.update');
+        Route::post('/units/{unit}/apartment/deactivate', [ApartmentController::class, 'deactivate'])->name('units.apartment.deactivate');
     });
 
     /*
