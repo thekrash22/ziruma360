@@ -12,6 +12,7 @@ use App\Models\ResidentialComplex;
 use App\Models\ResidentialComplexMembership;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ComplexContext;
 use Inertia\Testing\AssertableInertia;
 
 /**
@@ -637,6 +638,48 @@ class ApartmentSurfaceTest extends CoreTestCase
      * Miembro activo con un rol propio del conjunto que concede solo las
      * claves indicadas (ninguna, si la lista esta vacia).
      */
+    public function test_an_update_without_features_keeps_the_existing_ones(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+        $unit = $this->makeUnitOfType($complex);
+        $apartment = $this->makeApartment($unit, null, [
+            'bedrooms' => 2,
+            'features' => ['balcon', 'ascensor'],
+        ]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // Una edicion parcial (sin `features`) **no** borra lo que ya estaba:
+        // los campos que no llegan se quedan como estaban.
+        $response = $this->actingAs($admin)->put("/units/{$unit->uuid}/apartment", [
+            'bedrooms' => 4,
+        ]);
+
+        $response->assertRedirect(route('units.show', $unit->uuid));
+
+        $this->assertSame(4, (int) $apartment->fresh()->bedrooms);
+        $this->assertSame(['balcon', 'ascensor'], $apartment->fresh()->features);
+    }
+
+    public function test_an_update_with_features_replaces_them(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        [$admin] = $this->makeMember($complex, SystemRole::COMPLEX_ADMIN);
+        $unit = $this->makeUnitOfType($complex);
+        $apartment = $this->makeApartment($unit, null, [
+            'features' => ['balcon', 'ascensor'],
+        ]);
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($admin)->put("/units/{$unit->uuid}/apartment", [
+            'features' => "terraza\njardin",
+        ]);
+
+        $response->assertRedirect(route('units.show', $unit->uuid));
+
+        $this->assertSame(['terraza', 'jardin'], $apartment->fresh()->features);
+    }
+
     private function makeMemberWithPermissions(ResidentialComplex $complex, array $permissions): User
     {
         $user = User::factory()->create();

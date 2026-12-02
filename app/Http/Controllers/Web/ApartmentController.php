@@ -243,7 +243,14 @@ class ApartmentController extends Controller
         // Las caracteristicas llegan como texto (las escriben los humanos en
         // el formulario) o como JSON (una integracion): el texto se normaliza
         // antes de validar.
-        $request->merge(['features' => $this->normalizeFeatures($request->input('features'))]);
+        //
+        // El `merge` solo ocurre si el campo **viene**: si se anadiera
+        // siempre, una edicion parcial (que no manda `features`) lo
+        // escribiria en null y **borraria** las caracteristicas que ya
+        // tenia el apartamento.
+        if ($request->has('features')) {
+            $request->merge(['features' => $this->normalizeFeatures($request->input('features'))]);
+        }
 
         $validated = $request->validate([
             'apartment_type_id' => [
