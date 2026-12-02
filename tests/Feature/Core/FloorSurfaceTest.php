@@ -57,7 +57,31 @@ class FloorSurfaceTest extends CoreTestCase
         $this->actingAs($member)->get('/floors/create')->assertForbidden();
     }
 
-    public function test_a_member_without_the_create_permission_cannot_create_a_floor(): void
+    public function test_a_member_with_the_create_permission_cannot_create_a_deactivated_floor(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        // Con `floor.create` pero **sin** `floor.delete`: crear un piso
+        // desactivado es materializar un estado que exige su propia puerta.
+        $member = $this->makeMemberWithPermissions($complex, ['floor.create']);
+        $tower = $this->makeBuilding($complex, 'Torre A');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        $response = $this->actingAs($member)->post('/floors', [
+            'building_id' => $tower->uuid,
+            'floor_number' => 4,
+            'floor_type' => 'residential',
+            'status' => 'inactive',
+        ]);
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseMissing('building_floors', [
+            'building_id' => $tower->id,
+            'floor_number' => 4,
+        ]);
+    }
+
+    public function test_a_member_with_the_create_permission_cannot_create_a_floor(): void
     {
         $complex = $this->makeComplex('Torres');
         $member = $this->makeMemberWithPermissions($complex, ['floor.view']);
@@ -148,6 +172,24 @@ class FloorSurfaceTest extends CoreTestCase
             ->has('floors.data', 1)
             ->where('floors.data.0.building', 'Bloque B')
         );
+    }
+
+    public function test_the_listing_by_building_is_closed_without_the_view_permission(): void
+    {
+        $complex = $this->makeComplex('Torres');
+        $member = $this->makeMemberWithPermissions($complex, ['floor.create']);
+        $tower = $this->makeBuilding($complex, 'Torre A');
+        $this->makeFloor($tower, 1, 'residential', 'Piso 1 de la torre');
+        ComplexContext::setCurrentComplexId($complex->id);
+
+        // La ruta de pisos por edificio tiene su propia puerta: quitarle el
+        // `floor.view` no puede dejar de romper esta prueba.
+        $response = $this->actingAs($member)->get("/buildings/{$tower->uuid}/floors");
+
+        $response->assertForbidden();
+
+        // El rechazo no escribe nada: sigue solo el piso que ya estaba.
+        $this->assertDatabaseCount('building_floors', 1);
     }
 
     public function test_the_listing_by_building_shows_only_the_floors_of_that_building(): void
